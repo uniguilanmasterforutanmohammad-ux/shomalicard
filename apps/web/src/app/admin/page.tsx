@@ -10,11 +10,18 @@ import {
   Rocket,
   Star,
   Ticket,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 
 const sections = [
+  {
+    href: '/admin/users',
+    icon: UserCog,
+    title: 'مدیریت کاربران',
+    description: 'پروفایل کامل هر حساب: کسب‌وکارها، اشتراک، پرداخت‌ها، فاکتورها، تیکت‌ها و فعالیت.',
+  },
   {
     href: '/admin/chat',
     icon: MessageSquare,
