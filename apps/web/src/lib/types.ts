@@ -102,7 +102,7 @@ export interface PublicSitemapResponse {
   total: number;
 }
 
-export type BusinessStatus = 'DRAFT' | 'PUBLISHED' | 'SUSPENDED';
+export type BusinessStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'SUSPENDED';
 
 export interface SocialLink {
   type?: string | null;
@@ -117,6 +117,7 @@ export interface BusinessSummary {
   tagline: string | null;
   status: BusinessStatus;
   publishedAt: string | null;
+  reviewNote: string | null;
   updatedAt: string;
   city: { slug: string; name: string } | null;
   category: { slug: string; name: string } | null;
@@ -151,6 +152,8 @@ export interface BusinessDetail {
   description: string | null;
   status: BusinessStatus;
   publishedAt: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
   createdAt: string;
   updatedAt: string;
   city: { id: string; slug: string; name: string } | null;
@@ -539,6 +542,192 @@ export interface AdminAccountSubscription {
   } | null;
 }
 
+export interface AdminUserCounts {
+  businesses: number;
+  payments: number;
+  invoices: number;
+  tickets: number;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  displayName: string | null;
+  phone: string | null;
+  email: string | null;
+  role: 'USER' | 'ADMIN';
+  isActive: boolean;
+  phoneVerifiedAt: string | null;
+  emailVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counts: AdminUserCounts;
+  subscription: {
+    id: string;
+    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'EXPIRED';
+    interval: PlanInterval;
+    currentPeriodEnd: string;
+    plan: { id: string; code: string; name: string };
+  } | null;
+  totalPaidToman: number;
+  subscriptionActive: boolean;
+}
+
+export interface AdminUserList {
+  items: AdminUserSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminUserDetail {
+  user: Omit<
+    AdminUserSummary,
+    'counts' | 'subscription' | 'totalPaidToman' | 'subscriptionActive'
+  > & {
+    counts: AdminUserCounts & {
+      subscriptions: number;
+      reviews: number;
+      notifications: number;
+      usageRecords: number;
+      refreshSessions: number;
+    };
+  };
+  stats: {
+    businesses: number;
+    publishedBusinesses: number;
+    activeBoosts: number;
+    subscriptions: number;
+    payments: number;
+    paidPayments: number;
+    totalPaidToman: number;
+    invoices: number;
+    tickets: number;
+    openTickets: number;
+    reviews: number;
+    notifications: number;
+    unreadNotifications: number;
+    usageRecords: number;
+    sessions: number;
+    lastLoginAt: string | null;
+  };
+  businesses: {
+    id: string;
+    name: string;
+    slug: string;
+    status: 'DRAFT' | 'PUBLISHED' | 'SUSPENDED';
+    publishedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+    city: { name: string } | null;
+    category: { name: string } | null;
+    _count: { media: number; reviews: number; boosts: number };
+  }[];
+  subscriptions: {
+    id: string;
+    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'EXPIRED';
+    interval: PlanInterval;
+    priceToman: number;
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+    cancelAtPeriodEnd: boolean;
+    createdAt: string;
+    plan: { id: string; code: string; name: string };
+  }[];
+  payments: {
+    id: string;
+    purpose: PaymentPurpose;
+    status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELED';
+    amountToman: number;
+    paidAt: string | null;
+    createdAt: string;
+    failureReason: string | null;
+    plan: { name: string } | null;
+    invoice: { id: string; number: string; status: InvoiceStatus } | null;
+  }[];
+  invoices: {
+    id: string;
+    number: string;
+    status: InvoiceStatus;
+    purpose: PaymentPurpose;
+    title: string;
+    totalToman: number;
+    issuedAt: string;
+  }[];
+  tickets: {
+    id: string;
+    subject: string;
+    status: TicketStatus;
+    priority: TicketPriority;
+    category: string;
+    lastMessageAt: string;
+    createdAt: string;
+    _count: { messages: number };
+  }[];
+  reviews: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    status: 'PENDING' | 'PUBLISHED' | 'REJECTED';
+    createdAt: string;
+    business: { id: string; name: string; slug: string };
+  }[];
+  chat: {
+    id: string;
+    lastMessageAt: string;
+    lastMessagePreview: string | null;
+    createdAt: string;
+    _count: { messages: number };
+  } | null;
+  usage: { metric: string; quantity: number }[];
+  sessions: {
+    id: string;
+    userAgent: string | null;
+    ip: string | null;
+    createdAt: string;
+    expiresAt: string;
+    revokedAt: string | null;
+  }[];
+  notifications: {
+    id: string;
+    type: string;
+    title: string;
+    readAt: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface AdminBusinessSummary {
+  id: string;
+  name: string;
+  slug: string;
+  status: BusinessStatus;
+  publishedAt: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  owner: { id: string; displayName: string | null; phone: string | null; email: string | null };
+  city: { name: string } | null;
+  category: { name: string } | null;
+  hasCard: boolean;
+  hasBioLink: boolean;
+  hasProfile: boolean;
+  mediaCount: number;
+  reviewCount: number;
+}
+
+export interface AdminBusinessList {
+  items: AdminBusinessSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pendingCount: number;
+}
+
+export interface AdminBusinessDetail extends BusinessDetail {
+  owner: { id: string; displayName: string | null; phone: string | null; email: string | null };
+}
+
 export interface BoostSettings {
   ladder: { priceToman: number; durationDays: number };
   top: { pricePerDayToman: number; maxDays: number };
@@ -675,7 +864,23 @@ export interface TicketInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'TICKET_CREATED' | 'TICKET_REPLY' | 'TICKET_STATUS_CHANGED' | 'REVIEW_MODERATED' | 'SYSTEM';
+  type:
+    | 'TICKET_CREATED'
+    | 'TICKET_REPLY'
+    | 'TICKET_STATUS_CHANGED'
+    | 'REVIEW_MODERATED'
+    | 'BUSINESS_SUBMITTED'
+    | 'BUSINESS_APPROVED'
+    | 'BUSINESS_REJECTED'
+    | 'BUSINESS_SUSPENDED'
+    | 'PAYMENT_SUCCEEDED'
+    | 'PAYMENT_FAILED'
+    | 'INVOICE_ISSUED'
+    | 'SUBSCRIPTION_CHANGED'
+    | 'ACCOUNT_UPDATED'
+    | 'BOOST_ACTIVATED'
+    | 'CHAT_MESSAGE'
+    | 'SYSTEM';
   title: string;
   body: string | null;
   link: string | null;

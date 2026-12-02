@@ -3,6 +3,7 @@ import type {
   BusinessDetail,
   BusinessInput,
   BusinessSummary,
+  BusinessStatus,
   BillingOverview,
   CheckoutResult,
   DirectoryFilters,
@@ -13,6 +14,11 @@ import type {
   AdminChatList,
   AdminCategory,
   AdminAccountSubscription,
+  AdminBusinessDetail,
+  AdminBusinessList,
+  AdminUserDetail,
+  AdminUserList,
+  AdminUserSummary,
   AnalyticsOverview,
   BoostOptions,
   BoostSettings,
@@ -206,9 +212,22 @@ export const api = {
     return request<{
       id: string;
       status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELED';
+      purpose: PaymentPurpose;
       amountToman: number;
       failureReason: string | null;
     }>(`/payments/${id}`);
+  },
+  confirmFakePayment(id: string) {
+    return request<{ redirectUrl: string }>(`/payments/fake/${id}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  cancelFakePayment(id: string) {
+    return request<{ redirectUrl: string }>(`/payments/fake/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
   },
   myAnalytics() {
     return request<AnalyticsOverview>('/analytics/mine');
@@ -339,6 +358,70 @@ export const api = {
   },
   adminAccounts() {
     return request<AdminAccountSubscription[]>('/admin/subscriptions');
+  },
+  adminUsers(
+    params: {
+      page?: number;
+      pageSize?: number;
+      role?: 'USER' | 'ADMIN';
+      status?: 'active' | 'inactive';
+      search?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.role) query.set('role', params.role);
+    if (params.status) query.set('status', params.status);
+    if (params.search) query.set('search', params.search);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<AdminUserList>(`/admin/users${suffix}`);
+  },
+  adminUser(id: string) {
+    return request<AdminUserDetail>(`/admin/users/${id}`);
+  },
+  adminUpdateUser(id: string, input: { isActive?: boolean; role?: 'USER' | 'ADMIN' }) {
+    return request<AdminUserSummary>(`/admin/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  adminBusinesses(
+    params: {
+      page?: number;
+      pageSize?: number;
+      status?: BusinessStatus;
+      search?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.status) query.set('status', params.status);
+    if (params.search) query.set('search', params.search);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<AdminBusinessList>(`/admin/businesses${suffix}`);
+  },
+  adminBusiness(id: string) {
+    return request<AdminBusinessDetail>(`/admin/businesses/${id}`);
+  },
+  approveBusiness(id: string) {
+    return request<{ id: string; status: BusinessStatus; publishedAt: string | null }>(
+      `/admin/businesses/${id}/approve`,
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+  },
+  rejectBusiness(id: string, note: string) {
+    return request<{ id: string; status: BusinessStatus; reviewNote: string | null }>(
+      `/admin/businesses/${id}/reject`,
+      { method: 'POST', body: JSON.stringify({ note }) },
+    );
+  },
+  suspendBusiness(id: string, note?: string) {
+    return request<{ id: string; status: BusinessStatus; reviewNote: string | null }>(
+      `/admin/businesses/${id}/suspend`,
+      { method: 'POST', body: JSON.stringify({ ...(note ? { note } : {}) }) },
+    );
   },
   assignSubscription(userId: string, planId: string) {
     return request<{ id: string }>(`/admin/subscriptions/${userId}/subscription`, {

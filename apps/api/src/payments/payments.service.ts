@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { BillingService } from '../billing/billing.service';
 import { BoostService } from '../boosts/boost.service';
 import { InvoicesService } from '../invoices/invoices.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PayPingClient } from '../payping/payping.client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RenewPlanDto } from '../billing/dto/renew-plan.dto';
@@ -44,6 +45,7 @@ export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
   private readonly webOrigin: string;
   private readonly callbackUrl: string;
+  private readonly fakeMode: boolean;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -51,12 +53,20 @@ export class PaymentsService {
     private readonly billing: BillingService,
     private readonly boosts: BoostService,
     private readonly invoices: InvoicesService,
+    private readonly notifications: NotificationsService,
     config: ConfigService,
   ) {
     this.webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:3000').replace(/\/+$/, '');
     this.callbackUrl =
       config.get<string>('PAYPING_CALLBACK_URL')?.trim() ||
       `${this.webOrigin}/api/v1/payments/payping/callback`;
+    const provider = config.get<string>('PAYMENT_PROVIDER')?.trim();
+    const isProduction = config.get<string>('NODE_ENV') === 'production';
+    const wantsFake = provider ? provider === 'fake' : !isProduction;
+    if (wantsFake && isProduction) {
+      this.logger.warn('PAYMENT_PROVIDER=fake is ignored in production; using PayPing.');
+    }
+    this.fakeMode = wantsFake && !isProduction;
   }
 
   async checkoutPlanUpgrade(userId: string, dto: UpgradePlanDto): Promise<CheckoutResult> {
@@ -68,6 +78,13 @@ export class PaymentsService {
 
     if (priceToman <= 0) {
       const overview = await this.billing.applyUpgrade(userId, plan.id, dto.interval, priceToman);
+      await this.safeNotify({
+        userId,
+        type: 'SUBSCRIPTION_CHANGED',
+        title: 'طرح شما ارتقا یافت',
+        body: `طرح ${plan.name} برای حساب شما فعال شد.`,
+        link: '/dashboard',
+      });
       return { applied: true, overview };
     }
 
@@ -87,6 +104,13 @@ export class PaymentsService {
 
     if (priceToman <= 0) {
       const overview = await this.billing.applyRenew(userId, plan.id, dto.interval, priceToman);
+      await this.safeNotify({
+        userId,
+        type: 'SUBSCRIPTION_CHANGED',
+        title: 'اشتراک شما تمدید شد',
+        body: `طرح ${plan.name} برای دوره جدید فعال شد.`,
+        link: '/dashboard',
+      });
       return { applied: true, overview };
     }
 
@@ -106,6 +130,13 @@ export class PaymentsService {
 
     if (prepared.priceToman <= 0) {
       const boost = await this.boosts.applyPurchase(prepared);
+      await this.safeNotify({
+        userId,
+        type: 'BOOST_ACTIVATED',
+        title: 'افزایش بازدید فعال شد',
+        body: `${prepared.business.name} — ${prepared.days.toLocaleString('fa-IR')} روز`,
+        link: `/dashboard/businesses/${prepared.business.id}/boost`,
+      });
       return { applied: true, boost };
     }
 
@@ -131,6 +162,59 @@ export class PaymentsService {
     return this.present(payment);
   }
 
+  /** Confirm a fake (local-only) payment and run the real fulfillment flow. */
+  async confirmFakePayment(userId: string, paymentId: string): Promise<PaymentCallbackResult> {
+    const payment = await this.requireFakePayment(userId, paymentId);
+    if (payment.status === 'PAID') {
+      return { redirectUrl: this.successUrl(payment) };
+    }
+    if (payment.status !== 'PENDING') {
+      return { redirectUrl: this.failureUrl(payment, 'این پرداخت دیگر قابل تأیید نیست.') };
+    }
+
+    const fields: CallbackFields = {
+      status: '1',
+      clientRefId: payment.clientRefId,
+      paymentCode: `FAKE-${payment.id.slice(0, 8).toUpperCase()}`,
+      paymentRefId: Date.now(),
+      amount: payment.amountToman,
+    };
+
+    try {
+      await this.fulfill(payment, fields);
+    } catch (error) {
+      this.logger.error(`Fake fulfillment failed for payment ${payment.id}`, error as Error);
+      await this.noteFailure(payment, 'ثبت سفارش پس از پرداخت آزمایشی ناموفق بود.');
+      return {
+        redirectUrl: this.failureUrl(payment, 'پرداخت آزمایشی انجام شد اما ثبت سفارش ناموفق بود.'),
+      };
+    }
+
+    return { redirectUrl: this.successUrl(payment) };
+  }
+
+  /** Cancel a fake (local-only) payment. */
+  async cancelFakePayment(userId: string, paymentId: string): Promise<PaymentCallbackResult> {
+    const payment = await this.requireFakePayment(userId, paymentId);
+    if (payment.status === 'PENDING') {
+      await this.markFailed(payment, 'پرداخت آزمایشی توسط کاربر لغو شد.');
+    }
+    return { redirectUrl: this.failureUrl(payment, 'پرداخت آزمایشی لغو شد.') };
+  }
+
+  private async requireFakePayment(userId: string, paymentId: string): Promise<Payment> {
+    if (!this.fakeMode) {
+      throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND', message: 'پرداخت پیدا نشد.' });
+    }
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, userId },
+    });
+    if (!payment) {
+      throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND', message: 'پرداخت پیدا نشد.' });
+    }
+    return payment;
+  }
+
   fallbackUrl(): string {
     return `${this.webOrigin}/dashboard?payment=failed`;
   }
@@ -153,14 +237,14 @@ export class PaymentsService {
     }
 
     if (fields.status !== '1') {
-      await this.markFailed(payment.id, 'پرداخت توسط کاربر لغو شد یا ناموفق بود.');
+      await this.markFailed(payment, 'پرداخت توسط کاربر لغو شد یا ناموفق بود.');
       return {
         redirectUrl: this.failureUrl(payment, 'پرداخت ناموفق بود یا لغو شد.'),
       };
     }
 
     if (!fields.paymentCode || !fields.paymentRefId) {
-      await this.markFailed(payment.id, 'شناسه پرداخت در بازگشت درگاه موجود نیست.');
+      await this.markFailed(payment, 'شناسه پرداخت در بازگشت درگاه موجود نیست.');
       return {
         redirectUrl: this.failureUrl(payment, 'اطلاعات بازگشتی درگاه کامل نیست.'),
       };
@@ -177,7 +261,7 @@ export class PaymentsService {
       this.logger.warn(`Verify failed for payment ${payment.id}: ${String(error)}`);
       // Keep the payment pending: PayPing may still be processing it and the
       // callback can be retried instead of losing a captured payment.
-      await this.noteFailure(payment.id, 'تأیید پرداخت در پی‌پینگ ناموفق بود.');
+      await this.noteFailure(payment, 'تأیید پرداخت در پی‌پینگ ناموفق بود.');
       return {
         redirectUrl: this.failureUrl(
           payment,
@@ -188,11 +272,11 @@ export class PaymentsService {
 
     if (!verified.alreadyVerified) {
       if (verified.amount !== payment.amountToman) {
-        await this.markFailed(payment.id, 'مبلغ تأییدشده با مبلغ سفارش مغایرت دارد.');
+        await this.markFailed(payment, 'مبلغ تأییدشده با مبلغ سفارش مغایرت دارد.');
         return { redirectUrl: this.failureUrl(payment, 'مبلغ پرداخت با سفارش هم‌خوانی ندارد.') };
       }
       if (verified.clientRefId && verified.clientRefId !== payment.clientRefId) {
-        await this.markFailed(payment.id, 'شناسه ارجاع پرداخت مغایرت دارد.');
+        await this.markFailed(payment, 'شناسه ارجاع پرداخت مغایرت دارد.');
         return { redirectUrl: this.failureUrl(payment, 'اطلاعات پرداخت معتبر نیست.') };
       }
     }
@@ -201,7 +285,7 @@ export class PaymentsService {
       await this.fulfill(payment, fields);
     } catch (error) {
       this.logger.error(`Fulfillment failed for payment ${payment.id}`, error as Error);
-      await this.noteFailure(payment.id, 'ثبت سفارش پس از پرداخت ناموفق بود.');
+      await this.noteFailure(payment, 'ثبت سفارش پس از پرداخت ناموفق بود.');
       return {
         redirectUrl: this.failureUrl(
           payment,
@@ -225,7 +309,7 @@ export class PaymentsService {
     boostType?: BoostType;
     boostDays?: number;
   }): Promise<CheckoutResult> {
-    if (!this.payping.configured) {
+    if (!this.fakeMode && !this.payping.configured) {
       throw new BadGatewayException({
         code: 'PAYPING_NOT_CONFIGURED',
         message: 'درگاه پی‌پینگ پیکربندی نشده است. توکن PAYPING_TOKEN را تنظیم کنید.',
@@ -256,6 +340,20 @@ export class PaymentsService {
       },
     });
 
+    if (this.fakeMode) {
+      const gatewayUrl = `${this.webOrigin}/pay/fake/${payment.id}`;
+      const updated = await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { paymentCode: `FAKE-${payment.id.slice(0, 8).toUpperCase()}`, gatewayUrl },
+      });
+      return {
+        applied: false,
+        paymentId: updated.id,
+        gatewayUrl,
+        amountToman: input.amountToman,
+      };
+    }
+
     try {
       const gateway = await this.payping.createPayment({
         amount: input.amountToman,
@@ -279,7 +377,7 @@ export class PaymentsService {
       };
     } catch (error) {
       await this.markFailed(
-        payment.id,
+        payment,
         error instanceof Error ? error.message : 'ساخت پرداخت در پی‌پینگ ناموفق بود.',
       );
       throw error;
@@ -287,7 +385,7 @@ export class PaymentsService {
   }
 
   private async fulfill(payment: Payment, fields: CallbackFields): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.payment.updateMany({
         where: { id: payment.id, status: 'PENDING' },
         data: {
@@ -297,7 +395,7 @@ export class PaymentsService {
           paymentRefId: fields.paymentRefId ? BigInt(fields.paymentRefId) : null,
         },
       });
-      if (claimed.count === 0) return;
+      if (claimed.count === 0) return { claimed: false, invoice: null };
 
       switch (payment.purpose) {
         case 'PLAN_UPGRADE': {
@@ -359,26 +457,84 @@ export class PaymentsService {
         }
       }
 
-      await this.invoices.issueForPaymentTx(tx, payment.id);
+      const invoice = await this.invoices.issueForPaymentTx(tx, payment.id);
+      return { claimed: true, invoice };
     });
+    if (!result.claimed) return;
+    const invoice = result.invoice;
 
     if (payment.purpose === 'PLAN_UPGRADE') {
       await this.billing.overview(payment.userId);
     }
+
+    const amount = `${payment.amountToman.toLocaleString('fa-IR')} تومان`;
+    const title =
+      payment.purpose === 'BOOST' ? 'افزایش بازدید فعال شد' : 'پرداخت با موفقیت انجام شد';
+    await this.safeNotify({
+      userId: payment.userId,
+      type: 'PAYMENT_SUCCEEDED',
+      title,
+      body: `${amount}${invoice ? ` — فاکتور ${invoice.number}` : ''}`,
+      link: invoice ? `/dashboard/invoices/${invoice.id}` : (payment.returnPath ?? '/dashboard'),
+    });
+    await this.safeNotifyAdmins({
+      type: 'PAYMENT_SUCCEEDED',
+      title: 'پرداخت موفق جدید',
+      body: `${amount} — ${purposeLabel(payment.purpose)}`,
+      link: invoice ? `/admin/invoices/${invoice.id}` : '/admin/invoices',
+    });
   }
 
-  private async markFailed(paymentId: string, reason: string): Promise<void> {
+  private async markFailed(
+    payment: Pick<Payment, 'id' | 'userId' | 'amountToman'>,
+    reason: string,
+  ): Promise<void> {
     await this.prisma.payment.updateMany({
-      where: { id: paymentId, status: 'PENDING' },
+      where: { id: payment.id, status: 'PENDING' },
       data: { status: 'FAILED', failureReason: reason },
     });
+    await this.safeNotify({
+      userId: payment.userId,
+      type: 'PAYMENT_FAILED',
+      title: 'پرداخت ناموفق بود',
+      body: reason,
+      link: '/dashboard',
+    });
   }
 
-  private async noteFailure(paymentId: string, reason: string): Promise<void> {
+  private async noteFailure(
+    payment: Pick<Payment, 'id' | 'userId'>,
+    reason: string,
+  ): Promise<void> {
     await this.prisma.payment.updateMany({
-      where: { id: paymentId, status: 'PENDING' },
+      where: { id: payment.id, status: 'PENDING' },
       data: { failureReason: reason },
     });
+    await this.safeNotify({
+      userId: payment.userId,
+      type: 'PAYMENT_FAILED',
+      title: 'وضعیت پرداخت نیاز به بررسی دارد',
+      body: reason,
+      link: '/dashboard',
+    });
+  }
+
+  private async safeNotify(input: Parameters<NotificationsService['notify']>[0]): Promise<void> {
+    try {
+      await this.notifications.notify(input);
+    } catch (error) {
+      this.logger.warn(`Notification failed for user ${input.userId}: ${String(error)}`);
+    }
+  }
+
+  private async safeNotifyAdmins(
+    input: Parameters<NotificationsService['notifyAdmins']>[0],
+  ): Promise<void> {
+    try {
+      await this.notifications.notifyAdmins(input);
+    } catch (error) {
+      this.logger.warn(`Admin notification failed: ${String(error)}`);
+    }
   }
 
   private successUrl(payment: Payment): string {
@@ -440,4 +596,15 @@ function stringOf(value: unknown): string | null {
 function numberOf(value: unknown): number | null {
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function purposeLabel(purpose: PaymentPurpose): string {
+  switch (purpose) {
+    case 'PLAN_UPGRADE':
+      return 'ارتقای اشتراک';
+    case 'PLAN_RENEW':
+      return 'تمدید اشتراک';
+    case 'BOOST':
+      return 'افزایش بازدید';
+  }
 }

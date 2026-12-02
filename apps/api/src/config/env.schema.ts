@@ -61,6 +61,11 @@ export const envSchema = z.object({
   PAYPING_OAUTH_CLIENT_ID: optionalString,
   PAYPING_OAUTH_CLIENT_SECRET: optionalString,
   PAYPING_OAUTH_REDIRECT_URI: optionalString,
+
+  // `fake` runs the whole checkout/fulfillment flow against a local mock
+  // gateway without touching PayPing. Defaults to `fake` outside production
+  // and to `payping` in production.
+  PAYMENT_PROVIDER: z.enum(['payping', 'fake']).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

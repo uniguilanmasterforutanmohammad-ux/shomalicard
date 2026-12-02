@@ -41,6 +41,20 @@ export class PaymentsController {
     return this.payments.status(userId, id);
   }
 
+  @Post('fake/:id/confirm')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Confirm a fake local payment (non-production only)' })
+  confirmFake(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.payments.confirmFakePayment(userId, id);
+  }
+
+  @Post('fake/:id/cancel')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cancel a fake local payment (non-production only)' })
+  cancelFake(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.payments.cancelFakePayment(userId, id);
+  }
+
   @Public()
   @Post('payping/callback')
   @ApiOperation({ summary: 'PayPing return-URL callback (form-urlencoded)' })
