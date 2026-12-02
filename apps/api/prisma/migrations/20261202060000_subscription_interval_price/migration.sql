@@ -1,0 +1,2 @@
+ALTER TABLE "Subscription" ADD COLUMN "interval" "PlanInterval" NOT NULL DEFAULT 'MONTHLY';
+ALTER TABLE "Subscription" ADD COLUMN "priceToman" INTEGER NOT NULL DEFAULT 0;

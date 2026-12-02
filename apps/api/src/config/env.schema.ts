@@ -1,0 +1,77 @@
+import { z } from 'zod';
+
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value === '' ? undefined : value));
+
+const optionalPositiveInt = z.preprocess(
+  (value) => (value === '' || value === null || value === undefined ? undefined : value),
+  z.coerce.number().int().positive().optional(),
+);
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3001),
+
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters long'),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+
+  OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(60),
+  OTP_MAX_PER_HOUR: z.coerce.number().int().positive().default(5),
+  OTP_MAX_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(20),
+  OTP_PEPPER: optionalString,
+
+  WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  COOKIE_DOMAIN: optionalString,
+  COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
+
+  MELIPAYAMAK_SHARED_TOKEN: optionalString,
+  MELIPAYAMAK_OTP_BODY_ID: optionalPositiveInt,
+
+  CHABOKAN_SMTP_HOST: optionalString,
+  CHABOKAN_SMTP_PORT: optionalPositiveInt,
+  CHABOKAN_SMTP_USER: optionalString,
+  CHABOKAN_SMTP_PASS: optionalString,
+  MAIL_HOST: optionalString,
+  MAIL_PORT: optionalPositiveInt,
+  MAIL_SECURE: optionalString,
+  MAIL_USER: optionalString,
+  MAIL_PASSWORD: optionalString,
+  MAIL_FROM: z.string().default('Shomalicard <no-reply@shomalicard.ir>'),
+
+  S3_ENDPOINT: optionalString,
+  S3_PUBLIC_ENDPOINT: optionalString,
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: optionalString,
+  S3_ACCESS_KEY: optionalString,
+  S3_SECRET_KEY: optionalString,
+  S3_PUBLIC_URL: optionalString,
+
+  PAYPING_TOKEN: optionalString,
+  PAYPING_BASE_URL: z.string().url().default('https://api.payping.ir'),
+  PAYPING_CALLBACK_URL: optionalString,
+  PAYPING_OAUTH_CLIENT_ID: optionalString,
+  PAYPING_OAUTH_CLIENT_SECRET: optionalString,
+  PAYPING_OAUTH_REDIRECT_URI: optionalString,
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(config: Record<string, unknown>): Record<string, unknown> {
+  const result = envSchema.safeParse(config);
+  if (!result.success) {
+    const details = result.error.issues
+      .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Invalid environment configuration -> ${details}`);
+  }
+  return result.data;
+}

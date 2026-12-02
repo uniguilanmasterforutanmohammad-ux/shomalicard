@@ -1,0 +1,36 @@
+{
+  "name": "shomalicard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Business directory and advertising platform (business cards, biolinks, profiles).",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @shomalicard/api --filter @shomalicard/web dev",
+    "dev:api": "pnpm --filter @shomalicard/api dev",
+    "dev:web": "pnpm --filter @shomalicard/web dev",
+    "build": "pnpm -r build",
+    "lint": "eslint apps/api/src apps/web/src",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @shomalicard/api prisma:generate",
+    "db:migrate": "pnpm --filter @shomalicard/api prisma:migrate",
+    "db:deploy": "pnpm --filter @shomalicard/api prisma:deploy",
+    "db:seed": "pnpm --filter @shomalicard/api prisma:seed",
+    "db:studio": "pnpm --filter @shomalicard/api prisma:studio",
+    "infra:up": "docker compose up -d postgres redis minio minio-init",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

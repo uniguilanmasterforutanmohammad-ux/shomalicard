@@ -1,0 +1,185 @@
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { OtpChannel, User } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { hmacSha256, randomDigits, safeEqualHex } from '../common/utils/crypto.util';
+import { parseIdentifier } from '../common/utils/identifier';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
+import type { OtpChallenge, RequestMeta } from './types/auth.types';
+
+const OTP_LENGTH = 6;
+
+@Injectable()
+export class OtpService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+    private readonly notifications: NotificationsService,
+    private readonly config: ConfigService,
+  ) {}
+
+  async request(identifier: string, meta: RequestMeta): Promise<OtpChallenge> {
+    const { channel, value } = parseIdentifier(identifier);
+
+    const cooldownSeconds = this.config.getOrThrow<number>('OTP_RESEND_COOLDOWN_SECONDS');
+    const maxPerHour = this.config.getOrThrow<number>('OTP_MAX_PER_HOUR');
+    const maxPerIpPerHour = this.config.getOrThrow<number>('OTP_MAX_PER_IP_PER_HOUR');
+    const ttlSeconds = this.config.getOrThrow<number>('OTP_TTL_SECONDS');
+    const maxAttempts = this.config.getOrThrow<number>('OTP_MAX_ATTEMPTS');
+
+    if (meta.ip) {
+      const ipCount = await this.redis.increment(`otp:ip:${meta.ip}`, 3600);
+      if (ipCount > maxPerIpPerHour) {
+        throw new HttpException(
+          {
+            code: 'OTP_IP_RATE_LIMITED',
+            message: 'درخواست‌های تأیید از این شبکه بیش از حد مجاز است. بعداً دوباره تلاش کنید.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
+    const cooldownKey = `otp:cooldown:${channel}:${value}`;
+    const acquired = await this.redis.setIfAbsent(cooldownKey, cooldownSeconds);
+    if (!acquired) {
+      const retryAfter = Math.max(await this.redis.ttl(cooldownKey), 1);
+      throw new HttpException(
+        {
+          code: 'OTP_COOLDOWN',
+          message: `لطفاً ${retryAfter.toLocaleString('fa-IR')} ثانیه دیگر برای درخواست کد جدید صبر کنید.`,
+          retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const hourlyCount = await this.redis.increment(`otp:hourly:${channel}:${value}`, 3600);
+    if (hourlyCount > maxPerHour) {
+      throw new HttpException(
+        {
+          code: 'OTP_RATE_LIMITED',
+          message: 'کدهای درخواستی برای این حساب بیش از حد مجاز است. بعداً دوباره تلاش کنید.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const challengeId = randomUUID();
+    const code = randomDigits(OTP_LENGTH);
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+
+    await this.prisma.otpCode.create({
+      data: {
+        id: challengeId,
+        channel,
+        identifier: value,
+        codeHash: hmacSha256(`${challengeId}:${code}`, this.pepper),
+        purpose: 'LOGIN',
+        maxAttempts,
+        expiresAt,
+      },
+    });
+
+    try {
+      await this.notifications.sendOtp(channel, value, code);
+    } catch (error) {
+      await this.prisma.otpCode.delete({ where: { id: challengeId } }).catch(() => undefined);
+      await this.redis.delete(cooldownKey).catch(() => undefined);
+      throw error;
+    }
+
+    return {
+      challengeId,
+      channel,
+      expiresInSeconds: ttlSeconds,
+      resendAfterSeconds: cooldownSeconds,
+    };
+  }
+
+  async verify(challengeId: string, code: string): Promise<User> {
+    const record = await this.prisma.otpCode.findUnique({ where: { id: challengeId } });
+
+    if (!record || record.consumedAt || record.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException({
+        code: 'OTP_INVALID_OR_EXPIRED',
+        message: 'این کد تأیید نامعتبر یا منقضی شده است.',
+      });
+    }
+
+    if (record.attempts >= record.maxAttempts) {
+      throw new HttpException(
+        {
+          code: 'OTP_ATTEMPTS_EXCEEDED',
+          message: 'تعداد تلاش‌های نادرست بیش از حد مجاز است. کد جدید درخواست کنید.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const expected = hmacSha256(`${record.id}:${code}`, this.pepper);
+    if (!safeEqualHex(record.codeHash, expected)) {
+      const updated = await this.prisma.otpCode.update({
+        where: { id: record.id },
+        data: { attempts: { increment: 1 } },
+        select: { attempts: true, maxAttempts: true },
+      });
+      throw new UnauthorizedException({
+        code: 'OTP_INVALID',
+        message: 'کد تأیید نادرست است.',
+        remainingAttempts: Math.max(updated.maxAttempts - updated.attempts, 0),
+      });
+    }
+
+    const consumed = await this.prisma.otpCode.updateMany({
+      where: { id: record.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (consumed.count !== 1) {
+      throw new UnauthorizedException({
+        code: 'OTP_ALREADY_USED',
+        message: 'این کد تأیید قبلاً استفاده شده است.',
+      });
+    }
+
+    return this.upsertVerifiedUser(record.channel, record.identifier);
+  }
+
+  private get pepper(): string {
+    return this.config.get<string>('OTP_PEPPER') ?? this.config.getOrThrow<string>('JWT_SECRET');
+  }
+
+  private async upsertVerifiedUser(channel: OtpChannel, identifier: string): Promise<User> {
+    const now = new Date();
+
+    const user =
+      channel === 'SMS'
+        ? await this.prisma.user.upsert({
+            where: { phone: identifier },
+            create: { phone: identifier, phoneVerifiedAt: now },
+            update: { phoneVerifiedAt: now },
+          })
+        : await this.prisma.user.upsert({
+            where: { email: identifier },
+            create: { email: identifier, emailVerifiedAt: now },
+            update: { emailVerifiedAt: now },
+          });
+
+    if (!user.isActive) {
+      throw new ForbiddenException({
+        code: 'ACCOUNT_DISABLED',
+        message: 'این حساب غیرفعال شده است.',
+      });
+    }
+
+    return user;
+  }
+}

@@ -1,0 +1,698 @@
+export type OtpChannel = 'SMS' | 'EMAIL';
+
+export interface OtpChallenge {
+  challengeId: string;
+  channel: OtpChannel;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+}
+
+export interface PublicUser {
+  id: string;
+  phone: string | null;
+  email: string | null;
+  displayName: string | null;
+  role: 'USER' | 'ADMIN';
+  phoneVerified: boolean;
+  emailVerified: boolean;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  user: PublicUser;
+  accessToken: string;
+  expiresIn: number;
+}
+
+export interface DirectoryMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface BusinessCardItem {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  publishedAt: string | null;
+  city: { name: string; slug: string } | null;
+  category: { name: string; slug: string } | null;
+  headline: string | null;
+  phone: string | null;
+  website: string | null;
+  logoUrl: string | null;
+  rating: number | null;
+  reviewCount: number;
+  boost: { ladder: boolean; top: boolean };
+}
+
+export interface BioLinkItem {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  publishedAt: string | null;
+  city: { name: string; slug: string } | null;
+  category: { name: string; slug: string } | null;
+  title: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  rating: number | null;
+  reviewCount: number;
+  boost: { ladder: boolean; top: boolean };
+}
+
+export interface DirectoryFilters {
+  cities: { slug: string; name: string }[];
+  categories: { slug: string; name: string }[];
+}
+
+export interface DirectoryEntry {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  description: string | null;
+  city: { name: string; slug: string } | null;
+  category: { name: string; slug: string } | null;
+  imageUrl: string | null;
+  phone: string | null;
+  website: string | null;
+  rating: number | null;
+  reviewCount: number;
+  boost?: { ladder: boolean; top: boolean };
+}
+
+export type DirectorySort = 'newest' | 'alpha' | 'rating' | 'reviews';
+
+export interface PublicSitemapEntry {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  city: { slug: string; name: string } | null;
+  category: { slug: string; name: string } | null;
+  updatedAt: string;
+}
+
+export interface PublicSitemapResponse {
+  items: PublicSitemapEntry[];
+  total: number;
+}
+
+export type BusinessStatus = 'DRAFT' | 'PUBLISHED' | 'SUSPENDED';
+
+export interface SocialLink {
+  type?: string | null;
+  label: string;
+  url: string;
+}
+
+export interface BusinessSummary {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  status: BusinessStatus;
+  publishedAt: string | null;
+  updatedAt: string;
+  city: { slug: string; name: string } | null;
+  category: { slug: string; name: string } | null;
+  hasCard: boolean;
+  hasBioLink: boolean;
+  hasProfile: boolean;
+}
+
+export interface BusinessMedia {
+  id: string;
+  kind: 'LOGO' | 'COVER' | 'GALLERY' | 'AVATAR';
+  url: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+}
+
+export interface BusinessReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  authorName: string | null;
+  createdAt: string;
+}
+
+export interface BusinessDetail {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  status: BusinessStatus;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  city: { id: string; slug: string; name: string } | null;
+  category: { id: string; slug: string; name: string } | null;
+  card: {
+    headline: string | null;
+    about: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+    website: string | null;
+    address: string | null;
+    socialLinks: SocialLink[];
+    isActive: boolean;
+  } | null;
+  bioLink: {
+    title: string | null;
+    bio: string | null;
+    links: SocialLink[];
+    isActive: boolean;
+  } | null;
+  profile: {
+    headline: string | null;
+    about: string | null;
+    galleryEnabled: boolean;
+    reviewsEnabled: boolean;
+    ratingEnabled: boolean;
+  } | null;
+  media: BusinessMedia[];
+  reviews: BusinessReview[];
+  rating: number | null;
+  reviewCount: number;
+  /** null means every link type is allowed by the current plan. */
+  allowedLinkTypes?: string[] | null;
+  /** Public responses only: whether the plan exposes contact methods. */
+  contactInfoEnabled?: boolean;
+}
+
+export interface BusinessInput {
+  name: string;
+  slug?: string | null;
+  tagline?: string | null;
+  description?: string | null;
+  citySlug?: string | null;
+  categorySlug?: string | null;
+  card?: {
+    headline?: string | null;
+    about?: string | null;
+    phone?: string | null;
+    whatsapp?: string | null;
+    website?: string | null;
+    address?: string | null;
+    socialLinks?: SocialLink[];
+    isActive?: boolean;
+  };
+  bioLink?: {
+    title?: string | null;
+    bio?: string | null;
+    links?: SocialLink[];
+    isActive?: boolean;
+  };
+  profile?: {
+    headline?: string | null;
+    about?: string | null;
+    galleryEnabled?: boolean;
+    reviewsEnabled?: boolean;
+    ratingEnabled?: boolean;
+  };
+}
+
+export interface MediaPresignInput {
+  kind: BusinessMedia['kind'];
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface PresignedMediaUpload {
+  objectKey: string;
+  uploadUrl: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  expiresInSeconds: number;
+}
+
+export interface MediaConfirmInput extends MediaPresignInput {
+  objectKey: string;
+  width?: number;
+  height?: number;
+}
+
+export interface ReviewSubmission {
+  rating: number;
+  comment?: string;
+  authorName?: string;
+}
+
+export interface SubmittedReview {
+  id: string;
+  status: 'PENDING' | 'PUBLISHED' | 'REJECTED';
+  createdAt: string;
+}
+
+export interface AdminReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  authorName: string | null;
+  authorIdentifier: string | null;
+  status: 'PENDING' | 'PUBLISHED' | 'REJECTED';
+  createdAt: string;
+  business: { id: string; slug: string; name: string };
+}
+
+export interface AdminReviewList {
+  items: AdminReview[];
+  counts: { PENDING: number; PUBLISHED: number; REJECTED: number };
+}
+
+export interface AdminCity {
+  id: string;
+  slug: string;
+  name: string;
+  province: string | null;
+  isActive: boolean;
+  _count: { businesses: number };
+}
+
+export interface AdminCategory {
+  id: string;
+  slug: string;
+  name: string;
+  isActive: boolean;
+  _count: { businesses: number };
+}
+
+export type PlanInterval = 'MONTHLY' | 'QUARTERLY' | 'SEMIANNUAL' | 'YEARLY' | 'PAYG';
+
+export type FeatureKey =
+  | 'BUSINESS'
+  | 'BUSINESS_CARD'
+  | 'BIOLINK'
+  | 'PROFILE_PAGE'
+  | 'CONTACT_INFO'
+  | 'REVIEWS'
+  | 'RATING'
+  | 'PHOTO_UPLOAD'
+  | 'LOGO_UPLOAD'
+  | 'ANALYTICS'
+  | 'CUSTOM_DOMAIN';
+
+export interface AdminPlan {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  interval: PlanInterval;
+  priceToman: number;
+  monthlyPriceToman: number;
+  quarterlyDiscount: number;
+  semiAnnualDiscount: number;
+  yearlyDiscount: number;
+  payPerUseMarkup: number;
+  isActive: boolean;
+  features: { feature: FeatureKey; enabled: boolean }[];
+  limits: { feature: FeatureKey; limit: number | null }[];
+  allowedLinkTypes: string[];
+  _count: { subscriptions: number };
+}
+
+export interface BillingPlan {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  interval: PlanInterval;
+  priceToman: number;
+  monthlyPriceToman: number;
+  quarterlyDiscount: number;
+  semiAnnualDiscount: number;
+  yearlyDiscount: number;
+  payPerUseMarkup: number;
+  features: { feature: FeatureKey; enabled: boolean }[];
+  limits: { feature: FeatureKey; limit: number | null }[];
+  allowedLinkTypes: string[];
+  businessLimit: number | null;
+  upgradable: boolean;
+}
+
+export interface BillingOverview {
+  plan: {
+    id: string;
+    code: string;
+    name: string;
+    interval: PlanInterval;
+    description: string | null;
+    priceToman: number;
+    monthlyPriceToman: number;
+    quarterlyDiscount: number;
+    semiAnnualDiscount: number;
+    yearlyDiscount: number;
+    payPerUseMarkup: number;
+  } | null;
+  usage: { businesses: number; maxBusinesses: number | null };
+  features: Partial<Record<FeatureKey, boolean>>;
+  limits: Partial<Record<FeatureKey, number | null>>;
+  canUpgrade: boolean;
+  subscription: {
+    id: string;
+    status: string;
+    interval: PlanInterval;
+    priceToman: number;
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+    planId: string;
+    planName: string;
+    monthlyPriceToman: number;
+    quarterlyDiscount: number;
+    semiAnnualDiscount: number;
+    yearlyDiscount: number;
+    payPerUseMarkup: number;
+    daysRemaining: number;
+    canRenew: boolean;
+    renewWindowDays: number;
+  } | null;
+  plans: BillingPlan[];
+}
+
+export type CheckoutResult =
+  | { applied: true; overview?: BillingOverview; boost?: unknown }
+  | {
+      applied: false;
+      paymentId: string;
+      gatewayUrl: string;
+      amountToman: number;
+    };
+
+export interface PaypingPlanSync {
+  id: string;
+  code: string;
+  name: string;
+  priceToman: number;
+  isActive: boolean;
+  paypingProductCode: string | null;
+  paypingSyncedAt: string | null;
+  updatedAt: string;
+  synced: boolean;
+  needsSync: boolean;
+}
+
+export interface PaypingStatus {
+  configured: boolean;
+  plans: PaypingPlanSync[];
+}
+
+export interface PaypingSyncItem {
+  planId: string;
+  code: string;
+  name: string;
+  action: 'created' | 'updated' | 'skipped' | 'failed';
+  paypingProductCode: string | null;
+  message?: string;
+}
+
+export interface PaypingSyncResult {
+  configured: boolean;
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  items: PaypingSyncItem[];
+}
+
+export interface CityInput {
+  slug?: string;
+  name: string;
+  province?: string | null;
+  isActive?: boolean;
+}
+
+export interface CategoryInput {
+  slug?: string;
+  name: string;
+  isActive?: boolean;
+}
+
+export interface PlanInput {
+  code: string;
+  name: string;
+  description?: string | null;
+  interval: PlanInterval;
+  priceToman?: number;
+  monthlyPriceToman?: number;
+  quarterlyDiscount?: number;
+  semiAnnualDiscount?: number;
+  yearlyDiscount?: number;
+  payPerUseMarkup?: number;
+  isActive?: boolean;
+  features?: { feature: FeatureKey; enabled: boolean }[];
+  limits?: { feature: FeatureKey; limit: number | null }[];
+  allowedLinkTypes?: string[];
+}
+
+export interface AdminAccountBusiness {
+  id: string;
+  name: string;
+  slug: string;
+  status: 'DRAFT' | 'PUBLISHED' | 'SUSPENDED';
+}
+
+export interface AdminAccountSubscription {
+  id: string;
+  displayName: string | null;
+  phone: string | null;
+  email: string | null;
+  createdAt: string;
+  businessCount: number;
+  businesses: AdminAccountBusiness[];
+  subscription: {
+    id: string;
+    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'EXPIRED';
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+    cancelAtPeriodEnd: boolean;
+    plan: { id: string; code: string; name: string; interval: PlanInterval; priceToman: number };
+  } | null;
+}
+
+export interface BoostSettings {
+  ladder: { priceToman: number; durationDays: number };
+  top: { pricePerDayToman: number; maxDays: number };
+}
+
+export interface ActiveBoost {
+  id: string;
+  type: 'LADDER' | 'TOP_POSITION';
+  days: number;
+  priceToman: number;
+  startsAt: string;
+  endsAt: string;
+  city?: { slug: string; name: string } | null;
+  category?: { slug: string; name: string } | null;
+  businessId?: string;
+  business?: { name: string; slug: string };
+}
+
+export interface BoostOptions {
+  settings: BoostSettings;
+  business: {
+    id: string;
+    name: string;
+    slug: string;
+    status: BusinessStatus;
+    city: { slug: string; name: string } | null;
+    category: { slug: string; name: string } | null;
+  };
+  active: ActiveBoost[];
+}
+
+export interface AnalyticsMetricTotals {
+  CARD_VIEW: number;
+  BIOLINK_VIEW: number;
+  PROFILE_VIEW: number;
+  total: number;
+}
+
+export interface BusinessAnalytics {
+  id: string;
+  name: string;
+  slug: string;
+  status: BusinessStatus;
+  totals: AnalyticsMetricTotals;
+  last30Days: AnalyticsMetricTotals;
+  activeBoosts: { type: 'LADDER' | 'TOP_POSITION'; endsAt: string }[];
+}
+
+export interface AnalyticsOverview {
+  businesses: BusinessAnalytics[];
+  totals: AnalyticsMetricTotals;
+  last30Days: AnalyticsMetricTotals;
+}
+
+export interface AdminSetting {
+  key: string;
+  value: unknown;
+  updatedAt: string;
+}
+
+export type TicketStatus = 'OPEN' | 'PENDING' | 'RESOLVED' | 'CLOSED';
+export type TicketPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type TicketCategory = 'GENERAL' | 'ACCOUNT' | 'BILLING' | 'TECHNICAL' | 'CONTENT' | 'OTHER';
+
+export interface TicketMessage {
+  id: string;
+  body: string;
+  authorRole: 'USER' | 'ADMIN';
+  isInternal?: boolean;
+  createdAt: string;
+  author?: { id?: string; displayName: string | null } | null;
+}
+
+export interface TicketLastMessage {
+  body: string;
+  authorRole: 'USER' | 'ADMIN';
+  createdAt: string;
+}
+
+export interface TicketSummary {
+  id: string;
+  subject: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  lastMessageAt: string;
+  createdAt: string;
+  messageCount: number;
+  lastMessage: TicketLastMessage | null;
+  user?: {
+    id: string;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+  };
+  assignedTo?: { id: string; displayName: string | null } | null;
+}
+
+export interface TicketList {
+  items: TicketSummary[];
+  counts: Record<TicketStatus, number>;
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+}
+
+export interface TicketDetail {
+  id: string;
+  subject: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  messages: TicketMessage[];
+  user?: {
+    id: string;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+    createdAt: string;
+  };
+  assignedTo?: { id: string; displayName: string | null } | null;
+}
+
+export interface TicketInput {
+  subject: string;
+  message: string;
+  category?: TicketCategory;
+  priority?: TicketPriority;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: 'TICKET_CREATED' | 'TICKET_REPLY' | 'TICKET_STATUS_CHANGED' | 'REVIEW_MODERATED' | 'SYSTEM';
+  title: string;
+  body: string | null;
+  link: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationList {
+  items: NotificationItem[];
+  unreadCount: number;
+}
+
+export interface AdminAssignee {
+  id: string;
+  displayName: string | null;
+  email: string | null;
+}
+
+export type ChatSenderRole = 'USER' | 'ADMIN' | 'SYSTEM';
+
+export interface ChatMessage {
+  id: string;
+  body: string;
+  senderRole: ChatSenderRole;
+  createdAt: string;
+  sender?: { id: string; displayName: string | null } | null;
+}
+
+export interface ChatConversation {
+  id: string;
+  lastMessageAt: string;
+  lastMessagePreview: string | null;
+  userLastReadAt: string | null;
+  adminLastReadAt: string | null;
+  messages: ChatMessage[];
+}
+
+export interface ChatStatus {
+  online: boolean;
+  unreadCount: number;
+}
+
+export interface AdminChatSummary {
+  id: string;
+  user: { id: string; displayName: string | null; phone: string | null; email: string | null };
+  lastMessage: ChatMessage | null;
+  lastMessagePreview: string | null;
+  lastMessageAt: string;
+  unreadCount: number;
+  online: boolean;
+}
+
+export interface AdminChatList {
+  items: AdminChatSummary[];
+  totalUnread: number;
+  waiting: number;
+  online: boolean;
+}
+
+export interface AdminChatConversation {
+  id: string;
+  user: {
+    id: string;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+    createdAt: string;
+  };
+  lastMessageAt: string;
+  userLastReadAt: string | null;
+  adminLastReadAt: string | null;
+  online: boolean;
+  messages: ChatMessage[];
+}
+
+export interface ChatStreamEvent {
+  type: 'message' | 'read' | 'typing' | 'presence' | 'ping';
+  audience?: 'conversation' | 'admins' | 'users';
+  userId?: string;
+  conversationId?: string;
+  payload?: unknown;
+}

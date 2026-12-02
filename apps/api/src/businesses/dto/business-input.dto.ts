@@ -1,0 +1,139 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import { LINK_TYPES } from '../link-types';
+
+export class LinkInputDto {
+  @ApiPropertyOptional({
+    description: 'Canonical social link type, e.g. telegram or instagram.',
+    enum: LINK_TYPES,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @IsIn(LINK_TYPES as unknown as string[])
+  type?: string | null;
+
+  @ApiProperty({ example: 'اینستاگرام' })
+  @IsString()
+  @MaxLength(60)
+  label!: string;
+
+  @ApiProperty({ example: 'https://instagram.com/example' })
+  @IsString()
+  @MaxLength(500)
+  url!: string;
+}
+
+export class BusinessCardInputDto {
+  @ApiPropertyOptional({ example: 'قهوه تازه و فضای دنج' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  headline?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  about?: string | null;
+
+  @ApiPropertyOptional({ example: '09123456789' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string | null;
+
+  @ApiPropertyOptional({ example: '09123456789' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  whatsapp?: string | null;
+
+  @ApiPropertyOptional({ example: 'https://example.com' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  website?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string | null;
+
+  @ApiPropertyOptional({ type: [LinkInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LinkInputDto)
+  socialLinks?: LinkInputDto[];
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class BioLinkInputDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  bio?: string | null;
+
+  @ApiPropertyOptional({ type: [LinkInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LinkInputDto)
+  links?: LinkInputDto[];
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class BusinessProfileInputDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  headline?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  about?: string | null;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  galleryEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  reviewsEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  ratingEnabled?: boolean;
+}

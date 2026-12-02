@@ -1,0 +1,545 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum OtpChannel {
+  SMS
+  EMAIL
+}
+
+enum OtpPurpose {
+  LOGIN
+}
+
+enum BusinessStatus {
+  DRAFT
+  PUBLISHED
+  SUSPENDED
+}
+
+enum MediaKind {
+  LOGO
+  COVER
+  GALLERY
+  AVATAR
+}
+
+enum ReviewStatus {
+  PENDING
+  PUBLISHED
+  REJECTED
+}
+
+enum PlanInterval {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  YEARLY
+  PAYG
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum BoostType {
+  LADDER
+  TOP_POSITION
+}
+
+enum PaymentPurpose {
+  PLAN_UPGRADE
+  PLAN_RENEW
+  BOOST
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+}
+
+enum FeatureKey {
+  BUSINESS
+  BUSINESS_CARD
+  BIOLINK
+  PROFILE_PAGE
+  CONTACT_INFO
+  REVIEWS
+  RATING
+  PHOTO_UPLOAD
+  LOGO_UPLOAD
+  ANALYTICS
+  CUSTOM_DOMAIN
+}
+
+enum UsageMetric {
+  CARD_VIEW
+  BIOLINK_VIEW
+  PROFILE_VIEW
+  REVIEW
+  PHOTO_UPLOAD
+  SMS_OTP
+  EMAIL_OTP
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TicketCategory {
+  GENERAL
+  ACCOUNT
+  BILLING
+  TECHNICAL
+  CONTENT
+  OTHER
+}
+
+enum NotificationType {
+  TICKET_CREATED
+  TICKET_REPLY
+  TICKET_STATUS_CHANGED
+  REVIEW_MODERATED
+  CHAT_MESSAGE
+  SYSTEM
+}
+
+enum ChatSenderRole {
+  USER
+  ADMIN
+  SYSTEM
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  phone           String?   @unique
+  email           String?   @unique
+  displayName     String?
+  role            UserRole  @default(USER)
+  isActive        Boolean   @default(true)
+  phoneVerifiedAt DateTime?
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  businesses       Business[]
+  subscriptions    Subscription[]
+  reviews          Review[]
+  refreshSessions  RefreshSession[]
+  otpCodes         OtpCode[]
+  usageRecords     UsageRecord[]
+  tickets          Ticket[]          @relation("TicketOwner")
+  assignedTickets  Ticket[]          @relation("TicketAssignee")
+  ticketMessages   TicketMessage[]
+  notifications    Notification[]
+  chatConversation ChatConversation?
+  chatMessages     ChatMessage[]
+  payments         Payment[]
+
+  @@index([createdAt])
+}
+
+model OtpCode {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String?    @db.Uuid
+  channel     OtpChannel
+  identifier  String
+  codeHash    String
+  purpose     OtpPurpose @default(LOGIN)
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([identifier, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Category {
+  id         String     @id @default(uuid()) @db.Uuid
+  slug       String     @unique
+  name       String
+  isActive   Boolean    @default(true)
+  createdAt  DateTime   @default(now())
+  businesses Business[]
+  boosts     BusinessBoost[]
+}
+
+model City {
+  id         String     @id @default(uuid()) @db.Uuid
+  slug       String     @unique
+  name       String
+  province   String?
+  isActive   Boolean    @default(true)
+  businesses Business[]
+  boosts     BusinessBoost[]
+}
+
+model Business {
+  id          String         @id @default(uuid()) @db.Uuid
+  ownerId     String         @db.Uuid
+  categoryId  String?        @db.Uuid
+  cityId      String?        @db.Uuid
+  slug        String         @unique
+  name        String
+  tagline     String?
+  description String?
+  status      BusinessStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  owner         User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category      Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  city          City?            @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  card          BusinessCard?
+  bioLink       BioLink?
+  profile       BusinessProfile?
+  media         Media[]
+  reviews       Review[]
+  boosts        BusinessBoost[]
+  usageRecords  UsageRecord[]
+
+  @@index([status, cityId, categoryId])
+  @@index([ownerId])
+  @@index([name])
+}
+
+model BusinessCard {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @unique @db.Uuid
+  headline    String?
+  about       String?
+  phone       String?
+  whatsapp    String?
+  website     String?
+  address     String?
+  socialLinks Json?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model BioLink {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @unique @db.Uuid
+  title      String?
+  bio        String?
+  theme      Json?
+  links      Json     @default("[]")
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model BusinessProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @unique @db.Uuid
+  headline       String?
+  about          String?
+  galleryEnabled Boolean  @default(true)
+  reviewsEnabled Boolean  @default(true)
+  ratingEnabled  Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model Media {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  kind       MediaKind
+  objectKey  String    @unique
+  mimeType   String
+  sizeBytes  Int
+  width      Int?
+  height     Int?
+  createdAt  DateTime  @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, kind])
+}
+
+model Review {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @db.Uuid
+  authorId   String?      @db.Uuid
+  authorName String?
+  rating     Int
+  comment    String?
+  status     ReviewStatus @default(PENDING)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  author   User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, status])
+}
+
+model Plan {
+  id                  String       @id @default(uuid()) @db.Uuid
+  code                String       @unique
+  name                String
+  description         String?
+  interval            PlanInterval
+  priceToman          Int          @default(0)
+  monthlyPriceToman   Int          @default(0)
+  quarterlyDiscount   Int          @default(0)
+  semiAnnualDiscount  Int          @default(0)
+  yearlyDiscount      Int          @default(0)
+  payPerUseMarkup     Int          @default(0)
+  isActive            Boolean      @default(true)
+  allowedLinkTypes    String[]     @default([])
+  paypingProductCode  String?      @unique
+  paypingSyncedAt     DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  features      PlanFeature[]
+  limits        PlanLimit[]
+  subscriptions Subscription[]
+  payments      Payment[]
+}
+
+model Payment {
+  id              String         @id @default(uuid()) @db.Uuid
+  userId          String         @db.Uuid
+  purpose         PaymentPurpose
+  status          PaymentStatus  @default(PENDING)
+  amountToman     Int
+  clientRefId     String         @unique
+  paymentCode     String?        @unique
+  paymentRefId    BigInt?
+  gatewayUrl      String?
+  returnPath      String?
+  planId          String?        @db.Uuid
+  interval        PlanInterval?
+  boostBusinessId String?        @db.Uuid
+  boostType       BoostType?
+  boostDays       Int?
+  failureReason   String?
+  paidAt          DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([purpose, status])
+}
+
+model PlanFeature {
+  id      String     @id @default(uuid()) @db.Uuid
+  planId  String     @db.Uuid
+  feature FeatureKey
+  enabled Boolean    @default(true)
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, feature])
+}
+
+model PlanLimit {
+  id      String     @id @default(uuid()) @db.Uuid
+  planId  String     @db.Uuid
+  feature FeatureKey
+  limit   Int?
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, feature])
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @db.Uuid
+  planId             String             @db.Uuid
+  status             SubscriptionStatus @default(ACTIVE)
+  interval           PlanInterval       @default(MONTHLY)
+  priceToman         Int                @default(0)
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  cancelAtPeriodEnd  Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
+model BusinessBoost {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  type       BoostType
+  cityId     String?   @db.Uuid
+  categoryId String?   @db.Uuid
+  days       Int       @default(1)
+  priceToman Int       @default(0)
+  startsAt   DateTime  @default(now())
+  endsAt     DateTime
+  createdAt  DateTime  @default(now())
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  city     City?     @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, type, endsAt])
+  @@index([type, endsAt])
+}
+
+model UsageRecord {
+  id          String      @id @default(uuid()) @db.Uuid
+  businessId  String?     @db.Uuid
+  userId      String?     @db.Uuid
+  metric      UsageMetric
+  quantity    Int         @default(1)
+  periodStart DateTime
+  createdAt   DateTime    @default(now())
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, metric, periodStart])
+}
+
+model AdminSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Ticket {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  subject       String
+  category      TicketCategory @default(GENERAL)
+  priority      TicketPriority @default(NORMAL)
+  status        TicketStatus   @default(OPEN)
+  assignedToId  String?        @db.Uuid
+  lastMessageAt DateTime       @default(now())
+  closedAt      DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user       User            @relation("TicketOwner", fields: [userId], references: [id], onDelete: Cascade)
+  assignedTo User?           @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages   TicketMessage[]
+
+  @@index([userId, status])
+  @@index([status, lastMessageAt])
+}
+
+model TicketMessage {
+  id         String   @id @default(uuid()) @db.Uuid
+  ticketId   String   @db.Uuid
+  authorId   String?  @db.Uuid
+  authorRole UserRole @default(USER)
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model ChatConversation {
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @unique @db.Uuid
+  lastMessageAt      DateTime  @default(now())
+  lastMessagePreview String?
+  userLastReadAt     DateTime?
+  adminLastReadAt    DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([lastMessageAt])
+}
+
+model ChatMessage {
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @db.Uuid
+  senderId       String?        @db.Uuid
+  senderRole     ChatSenderRole
+  body           String
+  createdAt      DateTime       @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User?            @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+}

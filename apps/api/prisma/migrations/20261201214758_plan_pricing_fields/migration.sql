@@ -1,0 +1,6 @@
+-- AlterTable
+ALTER TABLE "Plan" ADD COLUMN     "monthlyPriceToman" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "payPerUseMarkup" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "quarterlyDiscount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "semiAnnualDiscount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "yearlyDiscount" INTEGER NOT NULL DEFAULT 0;

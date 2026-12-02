@@ -1,0 +1,137 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { NotificationType, OtpChannel } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { EmailProvider } from './providers/email.provider';
+import { SmsProvider } from './providers/sms.provider';
+
+export interface CreateNotificationInput {
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body?: string | null;
+  link?: string | null;
+}
+
+@Injectable()
+export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
+  constructor(
+    private readonly sms: SmsProvider,
+    private readonly email: EmailProvider,
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async sendOtp(channel: OtpChannel, identifier: string, code: string): Promise<void> {
+    if (channel === 'SMS') {
+      await this.sms.sendOtp(identifier, code);
+      return;
+    }
+
+    const ttlSeconds = this.config.getOrThrow<number>('OTP_TTL_SECONDS');
+    await this.email.sendOtp(identifier, code, Math.max(1, Math.round(ttlSeconds / 60)));
+  }
+
+  async notify(input: CreateNotificationInput): Promise<void> {
+    await this.prisma.notification.create({
+      data: {
+        userId: input.userId,
+        type: input.type,
+        title: input.title,
+        body: input.body ?? null,
+        link: input.link ?? null,
+      },
+    });
+  }
+
+  async notifyAdmins(input: Omit<CreateNotificationInput, 'userId'>): Promise<void> {
+    const admins = await this.prisma.user.findMany({
+      where: { role: 'ADMIN', isActive: true },
+      select: { id: true },
+    });
+    if (admins.length === 0) return;
+
+    await this.prisma.notification.createMany({
+      data: admins.map((admin) => ({
+        userId: admin.id,
+        type: input.type,
+        title: input.title,
+        body: input.body ?? null,
+        link: input.link ?? null,
+      })),
+    });
+  }
+
+  async list(userId: string, unreadOnly = false) {
+    const where = { userId, ...(unreadOnly ? { readAt: null } : {}) };
+    const [items, unreadCount] = await this.prisma.$transaction([
+      this.prisma.notification.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.notification.count({ where: { userId, readAt: null } }),
+    ]);
+
+    return {
+      items: items.map((item) => ({
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        body: item.body,
+        link: item.link,
+        read: item.readAt !== null,
+        createdAt: item.createdAt,
+      })),
+      unreadCount,
+    };
+  }
+
+  async markRead(userId: string, id: string) {
+    const notification = await this.prisma.notification.findFirst({
+      where: { id, userId },
+      select: { id: true, readAt: true },
+    });
+    if (!notification) {
+      throw new NotFoundException({
+        code: 'NOTIFICATION_NOT_FOUND',
+        message: 'اعلان پیدا نشد.',
+      });
+    }
+    if (notification.readAt) return { id, read: true };
+
+    await this.prisma.notification.update({
+      where: { id },
+      data: { readAt: new Date() },
+    });
+    return { id, read: true };
+  }
+
+  async markAllRead(userId: string) {
+    const result = await this.prisma.notification.updateMany({
+      where: { userId, readAt: null },
+      data: { readAt: new Date() },
+    });
+    return { updated: result.count };
+  }
+
+  async remove(userId: string, id: string): Promise<void> {
+    const result = await this.prisma.notification.deleteMany({ where: { id, userId } });
+    if (result.count === 0) {
+      throw new NotFoundException({
+        code: 'NOTIFICATION_NOT_FOUND',
+        message: 'اعلان پیدا نشد.',
+      });
+    }
+  }
+
+  async sendEmail(to: string, subject: string, text: string, html?: string): Promise<void> {
+    try {
+      await this.email.sendEmail(to, subject, text, html);
+    } catch (error) {
+      this.logger.warn(`Notification email to ${to} failed: ${(error as Error).message}`);
+    }
+  }
+}

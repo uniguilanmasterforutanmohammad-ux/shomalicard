@@ -1,0 +1,508 @@
+import type {
+  AuthResponse,
+  BusinessDetail,
+  BusinessInput,
+  BusinessSummary,
+  BillingOverview,
+  CheckoutResult,
+  DirectoryFilters,
+  BusinessMedia,
+  AdminReviewList,
+  AdminAssignee,
+  AdminChatConversation,
+  AdminChatList,
+  AdminCategory,
+  AdminAccountSubscription,
+  AnalyticsOverview,
+  BoostOptions,
+  BoostSettings,
+  AdminCity,
+  AdminPlan,
+  AdminSetting,
+  CategoryInput,
+  CityInput,
+  MediaConfirmInput,
+  MediaPresignInput,
+  NotificationList,
+  OtpChallenge,
+  PresignedMediaUpload,
+  PlanInput,
+  PlanInterval,
+  PaypingStatus,
+  PaypingSyncResult,
+  PublicUser,
+  ChatConversation,
+  ChatMessage,
+  ChatStatus,
+  ReviewSubmission,
+  SubmittedReview,
+  TicketDetail,
+  TicketInput,
+  TicketList,
+  TicketPriority,
+  TicketStatus,
+} from './types';
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_PATH ?? '/api/v1';
+
+let accessToken: string | null = null;
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+let refreshPromise: Promise<AuthResponse> | null = null;
+let sessionExpiredHandler: (() => void) | null = null;
+
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  sessionExpiredHandler = handler;
+}
+
+export function refreshSessionRequest(): Promise<AuthResponse> {
+  refreshPromise ??= (async () => {
+    const response = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    const payload = (await response.json().catch(() => null)) as
+      (AuthResponse & { message?: string | string[]; code?: string }) | null;
+
+    if (!response.ok || !payload) {
+      const message = Array.isArray(payload?.message)
+        ? payload.message.join('، ')
+        : (payload?.message ?? 'نشست شما منقضی شده است. دوباره وارد شوید.');
+      throw new ApiError(message, response.status, payload?.code, payload);
+    }
+
+    accessToken = payload.accessToken;
+    return payload;
+  })().finally(() => {
+    refreshPromise = null;
+  });
+
+  return refreshPromise;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  if (response.status === 401 && retry && !path.startsWith('/auth/')) {
+    try {
+      await refreshSessionRequest();
+      return request<T>(path, init, false);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        sessionExpiredHandler?.();
+      }
+      // Fall through and surface the original 401 below.
+    }
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const payload = (await response.json().catch(() => null)) as {
+    message?: string | string[];
+    code?: string;
+  } | null;
+
+  if (!response.ok) {
+    const message = Array.isArray(payload?.message)
+      ? payload.message.join('، ')
+      : (payload?.message ?? 'درخواست ناموفق بود.');
+    throw new ApiError(message, response.status, payload?.code, payload);
+  }
+
+  return payload as T;
+}
+
+export const api = {
+  requestOtp(identifier: string) {
+    return request<OtpChallenge>('/auth/otp/request', {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    });
+  },
+  verifyOtp(challengeId: string, code: string) {
+    return request<AuthResponse>('/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify({ challengeId, code }),
+    });
+  },
+  refresh() {
+    return refreshSessionRequest();
+  },
+  logout() {
+    return request<void>('/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  me() {
+    return request<PublicUser>('/users/me');
+  },
+  directoryFilters() {
+    return request<DirectoryFilters>('/directory/filters');
+  },
+  listMyBusinesses() {
+    return request<BusinessSummary[]>('/businesses/mine');
+  },
+  billingOverview() {
+    return request<BillingOverview>('/billing/overview');
+  },
+  upgradePlan(planId: string, interval: PlanInterval) {
+    return request<CheckoutResult>('/payments/checkout/upgrade', {
+      method: 'POST',
+      body: JSON.stringify({ planId, interval }),
+    });
+  },
+  renewPlan(interval: PlanInterval) {
+    return request<CheckoutResult>('/payments/checkout/renew', {
+      method: 'POST',
+      body: JSON.stringify({ interval }),
+    });
+  },
+  boostOptions(businessId: string) {
+    return request<BoostOptions>(`/boosts/options/${businessId}`);
+  },
+  purchaseBoost(businessId: string, type: 'LADDER' | 'TOP_POSITION', days?: number) {
+    return request<CheckoutResult>('/payments/checkout/boost', {
+      method: 'POST',
+      body: JSON.stringify({ businessId, type, ...(days ? { days } : {}) }),
+    });
+  },
+  paymentStatus(id: string) {
+    return request<{
+      id: string;
+      status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELED';
+      amountToman: number;
+      failureReason: string | null;
+    }>(`/payments/${id}`);
+  },
+  myAnalytics() {
+    return request<AnalyticsOverview>('/analytics/mine');
+  },
+  recordView(slug: string, metric: 'CARD_VIEW' | 'BIOLINK_VIEW' | 'PROFILE_VIEW') {
+    return request<{ recorded: boolean }>(`/public/businesses/${encodeURIComponent(slug)}/view`, {
+      method: 'POST',
+      body: JSON.stringify({ metric }),
+    });
+  },
+  linkPolicy() {
+    return request<{ allowedLinkTypes: string[] | null }>('/businesses/link-policy');
+  },
+  getBusiness(id: string) {
+    return request<BusinessDetail>(`/businesses/${id}`);
+  },
+  createBusiness(input: BusinessInput) {
+    return request<BusinessDetail>('/businesses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updateBusiness(id: string, input: BusinessInput) {
+    return request<BusinessDetail>(`/businesses/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  publishBusiness(id: string) {
+    return request<BusinessDetail>(`/businesses/${id}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  unpublishBusiness(id: string) {
+    return request<BusinessDetail>(`/businesses/${id}/unpublish`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  deleteBusiness(id: string) {
+    return request<void>(`/businesses/${id}`, { method: 'DELETE' });
+  },
+  presignMedia(businessId: string, input: MediaPresignInput) {
+    return request<PresignedMediaUpload>(`/businesses/${businessId}/media/presign`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  confirmMedia(businessId: string, input: MediaConfirmInput) {
+    return request<BusinessMedia>(`/businesses/${businessId}/media`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  deleteMedia(businessId: string, mediaId: string) {
+    return request<void>(`/businesses/${businessId}/media/${mediaId}`, { method: 'DELETE' });
+  },
+  submitReview(slug: string, input: ReviewSubmission) {
+    return request<SubmittedReview>(`/public/businesses/${encodeURIComponent(slug)}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  adminReviews(status?: 'PENDING' | 'PUBLISHED' | 'REJECTED') {
+    const query = status ? `?status=${status}` : '';
+    return request<AdminReviewList>(`/admin/reviews${query}`);
+  },
+  moderateReview(id: string, status: 'PUBLISHED' | 'REJECTED') {
+    return request<{ id: string; status: string }>(`/admin/reviews/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+  adminCities() {
+    return request<AdminCity[]>('/admin/cities');
+  },
+  createCity(input: CityInput) {
+    return request<AdminCity>('/admin/cities', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updateCity(id: string, input: CityInput) {
+    return request<AdminCity>(`/admin/cities/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  deleteCity(id: string) {
+    return request<void>(`/admin/cities/${id}`, { method: 'DELETE' });
+  },
+  adminCategories() {
+    return request<AdminCategory[]>('/admin/categories');
+  },
+  createCategory(input: CategoryInput) {
+    return request<AdminCategory>('/admin/categories', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updateCategory(id: string, input: CategoryInput) {
+    return request<AdminCategory>(`/admin/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  deleteCategory(id: string) {
+    return request<void>(`/admin/categories/${id}`, { method: 'DELETE' });
+  },
+  adminPlans() {
+    return request<AdminPlan[]>('/admin/plans');
+  },
+  createPlan(input: PlanInput) {
+    return request<AdminPlan>('/admin/plans', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updatePlan(id: string, input: PlanInput) {
+    return request<AdminPlan>(`/admin/plans/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  deletePlan(id: string) {
+    return request<void>(`/admin/plans/${id}`, { method: 'DELETE' });
+  },
+  adminAccounts() {
+    return request<AdminAccountSubscription[]>('/admin/subscriptions');
+  },
+  assignSubscription(userId: string, planId: string) {
+    return request<{ id: string }>(`/admin/subscriptions/${userId}/subscription`, {
+      method: 'POST',
+      body: JSON.stringify({ planId }),
+    });
+  },
+  cancelSubscription(userId: string) {
+    return request<{ id: string; status: string }>(`/admin/subscriptions/${userId}/subscription`, {
+      method: 'DELETE',
+    });
+  },
+  adminBoostSettings() {
+    return request<BoostSettings>('/admin/boosts');
+  },
+  updateAdminBoostSettings(settings: BoostSettings) {
+    return request<BoostSettings>('/admin/boosts', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+  },
+  adminSettings() {
+    return request<AdminSetting[]>('/admin/settings');
+  },
+  updateSetting(key: string, value: unknown) {
+    return request<AdminSetting>(`/admin/settings/${key}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    });
+  },
+  adminPaypingStatus() {
+    return request<PaypingStatus>('/admin/payping/status');
+  },
+  adminPaypingSync() {
+    return request<PaypingSyncResult>('/admin/payping/sync', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  adminPaypingSyncPlan(planId: string) {
+    return request<PaypingSyncResult>(`/admin/payping/sync/${planId}`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  listMyTickets() {
+    return request<TicketList>('/support/tickets');
+  },
+  createTicket(input: TicketInput) {
+    return request<{ id: string; subject: string; status: TicketStatus; createdAt: string }>(
+      '/support/tickets',
+      { method: 'POST', body: JSON.stringify(input) },
+    );
+  },
+  getMyTicket(id: string) {
+    return request<TicketDetail>(`/support/tickets/${id}`);
+  },
+  replyToTicket(id: string, body: string) {
+    return request<{ id: string; createdAt: string }>(`/support/tickets/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    });
+  },
+  closeTicket(id: string) {
+    return request<{ id: string; status: TicketStatus }>(`/support/tickets/${id}/close`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  adminTickets(
+    query: {
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      q?: string;
+      page?: number;
+    } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (query.status) params.set('status', query.status);
+    if (query.priority) params.set('priority', query.priority);
+    if (query.q) params.set('q', query.q);
+    if (query.page) params.set('page', String(query.page));
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    return request<TicketList>(`/admin/tickets${suffix}`);
+  },
+  adminTicket(id: string) {
+    return request<TicketDetail>(`/admin/tickets/${id}`);
+  },
+  adminReplyToTicket(id: string, body: string, internal = false) {
+    return request<{ id: string; createdAt: string }>(`/admin/tickets/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ body, internal }),
+    });
+  },
+  updateAdminTicket(
+    id: string,
+    input: { status?: TicketStatus; priority?: TicketPriority; assignedToId?: string | null },
+  ) {
+    return request<{ id: string; status: TicketStatus }>(`/admin/tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  adminTicketAssignees() {
+    return request<AdminAssignee[]>('/admin/tickets/assignees');
+  },
+  notifications(unreadOnly = false) {
+    return request<NotificationList>(`/notifications${unreadOnly ? '?unread=true' : ''}`);
+  },
+  markNotificationRead(id: string) {
+    return request<{ id: string; read: boolean }>(`/notifications/${id}/read`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  markAllNotificationsRead() {
+    return request<{ updated: number }>('/notifications/read-all', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  deleteNotification(id: string) {
+    return request<void>(`/notifications/${id}`, { method: 'DELETE' });
+  },
+  chatConversation() {
+    return request<ChatConversation>('/chat/conversation');
+  },
+  sendChatMessage(body: string) {
+    return request<ChatMessage>('/chat/messages', {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    });
+  },
+  markChatRead() {
+    return request<{ readAt: string | null }>('/chat/read', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  chatTyping() {
+    return request<void>('/chat/typing', { method: 'POST', body: JSON.stringify({}) });
+  },
+  chatStatus() {
+    return request<ChatStatus>('/chat/status');
+  },
+  adminChatConversations(q?: string) {
+    const suffix = q ? `?q=${encodeURIComponent(q)}` : '';
+    return request<AdminChatList>(`/admin/chat/conversations${suffix}`);
+  },
+  adminChatConversation(id: string) {
+    return request<AdminChatConversation>(`/admin/chat/conversations/${id}`);
+  },
+  adminSendChatMessage(id: string, body: string) {
+    return request<ChatMessage>(`/admin/chat/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    });
+  },
+  adminMarkChatRead(id: string) {
+    return request<{ readAt: string }>(`/admin/chat/conversations/${id}/read`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  adminChatTyping(id: string) {
+    return request<void>(`/admin/chat/conversations/${id}/typing`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+};

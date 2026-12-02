@@ -1,0 +1,30 @@
+import { Controller, Get, Param, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../common/decorators/roles.decorator';
+import { PayPingSyncService } from './payping-sync.service';
+
+@ApiTags('admin')
+@ApiBearerAuth()
+@Roles('ADMIN')
+@Controller('admin/payping')
+export class AdminPayPingController {
+  constructor(private readonly sync: PayPingSyncService) {}
+
+  @Get('status')
+  @ApiOperation({ summary: 'PayPing configuration and per-plan product sync status' })
+  status() {
+    return this.sync.status();
+  }
+
+  @Post('sync')
+  @ApiOperation({ summary: 'Create or update every paid plan as a PayPing product' })
+  syncAll() {
+    return this.sync.syncAll();
+  }
+
+  @Post('sync/:planId')
+  @ApiOperation({ summary: 'Create or update a single plan as a PayPing product' })
+  syncOne(@Param('planId') planId: string) {
+    return this.sync.syncOne(planId);
+  }
+}
