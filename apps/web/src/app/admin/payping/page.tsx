@@ -2,10 +2,22 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, RefreshCw, TriangleAlert } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  RefreshCw,
+  Rocket,
+  TriangleAlert,
+} from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
-import type { PaypingPlanSync, PaypingStatus, PaypingSyncResult } from '@/lib/types';
+import type {
+  PaypingCatalogItem,
+  PaypingStatus,
+  PaypingSyncResult,
+  PlanInterval,
+} from '@/lib/types';
 import { faNumber, formatToman } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -13,13 +25,14 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
+const INTERVAL_ORDER: PlanInterval[] = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'YEARLY', 'PAYG'];
+
 export default function AdminPaypingPage() {
   const session = useSession();
   const [status, setStatus] = useState<PaypingStatus | null>(null);
   const [result, setResult] = useState<PaypingSyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [syncingAll, setSyncingAll] = useState(false);
-  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [syncingKey, setSyncingKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (session.status !== 'ready' || session.user.role !== 'ADMIN') return;
@@ -35,39 +48,27 @@ export default function AdminPaypingPage() {
     }
   }
 
-  async function syncAll() {
-    setSyncingAll(true);
+  async function runSync(key: string, action: () => Promise<PaypingSyncResult>) {
+    setSyncingKey(key);
     setError(null);
     setResult(null);
     try {
-      const response = await api.adminPaypingSync();
-      setResult(response);
+      setResult(await action());
       await load();
     } catch (syncError) {
       setError(messageOf(syncError));
     } finally {
-      setSyncingAll(false);
-    }
-  }
-
-  async function syncPlan(planId: string) {
-    setSyncingId(planId);
-    setError(null);
-    setResult(null);
-    try {
-      const response = await api.adminPaypingSyncPlan(planId);
-      setResult(response);
-      await load();
-    } catch (syncError) {
-      setError(messageOf(syncError));
-    } finally {
-      setSyncingId(null);
+      setSyncingKey(null);
     }
   }
 
   if (session.status === 'loading') return <Loading />;
   if (session.status === 'error') return <LoginRequired message={session.message} />;
   if (session.user.role !== 'ADMIN') return <Forbidden />;
+
+  const planItems = status?.items.filter((item) => item.kind === 'PLAN') ?? [];
+  const boostItems = status?.items.filter((item) => item.kind === 'BOOST') ?? [];
+  const planGroups = groupByPlan(planItems);
 
   return (
     <div className="space-y-5">
@@ -77,7 +78,8 @@ export default function AdminPaypingPage() {
         </Link>
         <h1 className="text-2xl font-extrabold">همگام‌سازی پی‌پینگ</h1>
         <p className="text-sm text-muted-foreground">
-          طرح‌های پرداختی سایت را به‌عنوان محصول در پی‌پینگ بسازید یا به‌روزرسانی کنید.
+          محصولات مالی پی‌پینگ برای هر دوره‌ی طرح‌ها (یک‌ماهه، سه‌ماهه، شش‌ماهه و یک‌ساله) و
+          بسته‌های افزایش بازدید ساخته یا به‌روزرسانی می‌شوند.
         </p>
       </header>
 
@@ -105,24 +107,34 @@ export default function AdminPaypingPage() {
             <span>ردشده: {faNumber(result.skipped)}</span>
             <span>ناموفق: {faNumber(result.failed)}</span>
           </span>
+          {result.failed > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs">
+              {result.items
+                .filter((item) => item.action === 'failed')
+                .map((item) => (
+                  <li key={item.key}>
+                    {item.title}: {item.message ?? 'خطای نامشخص'}
+                  </li>
+                ))}
+            </ul>
+          ) : null}
         </Alert>
       ) : null}
 
       <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <h2 className="text-lg font-bold">محصولات پی‌پینگ</h2>
+          <h2 className="text-lg font-bold">همگام‌سازی کامل</h2>
           <p className="text-sm text-muted-foreground">
-            هر طرح پرداختی یک محصول مالی در پی‌پینگ دارد؛ با تغییر قیمت یا نام طرح، دکمه‌ی
-            همگام‌سازی را بزنید.
+            همه‌ی دوره‌های طرح‌ها و بسته‌های افزایش بازدید یک‌جا ساخته یا به‌روزرسانی می‌شوند.
           </p>
         </div>
         <Button
-          onClick={syncAll}
-          disabled={syncingAll || !status?.configured}
+          onClick={() => runSync('all', () => api.adminPaypingSync())}
+          disabled={syncingKey !== null || !status?.configured}
           className="shrink-0"
         >
-          <RefreshCw className={syncingAll ? 'animate-spin' : undefined} aria-hidden />
-          {syncingAll ? 'در حال همگام‌سازی…' : 'همگام‌سازی همه طرح‌ها'}
+          <RefreshCw className={syncingKey === 'all' ? 'animate-spin' : undefined} aria-hidden />
+          {syncingKey === 'all' ? 'در حال همگام‌سازی…' : 'همگام‌سازی همه محصولات'}
         </Button>
       </Card>
 
@@ -131,87 +143,121 @@ export default function AdminPaypingPage() {
           <Skeleton className="h-24 rounded-surface" />
           <Skeleton className="h-24 rounded-surface" />
         </div>
-      ) : status.plans.length === 0 ? (
-        <Card className="p-8 text-center text-sm text-muted-foreground">
-          هنوز طرحی ساخته نشده است. ابتدا از بخش «طرح‌ها و محدودیت‌ها» یک طرح بسازید.
-        </Card>
       ) : (
-        <div className="space-y-3">
-          {status.plans.map((plan) => (
-            <PlanRow
-              key={plan.id}
-              plan={plan}
-              syncing={syncingId === plan.id}
-              disabled={!status.configured || syncingAll || syncingId !== null}
-              onSync={() => syncPlan(plan.id)}
-            />
-          ))}
-        </div>
+        <>
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <CreditCard className="size-5 text-brand" aria-hidden />
+              <h2 className="text-lg font-bold">محصولات طرح‌ها</h2>
+            </div>
+            {planGroups.length === 0 ? (
+              <Card className="p-8 text-center text-sm text-muted-foreground">
+                هنوز طرح فعالی وجود ندارد. ابتدا از بخش «طرح‌ها و محدودیت‌ها» یک طرح بسازید.
+              </Card>
+            ) : (
+              planGroups.map((group) => (
+                <Card key={group.planId} className="space-y-3 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-bold">{group.planName}</h3>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        runSync(`plan:${group.planId}`, () =>
+                          api.adminPaypingSyncPlan(group.planId),
+                        )
+                      }
+                      disabled={syncingKey !== null || !status.configured}
+                    >
+                      <RefreshCw
+                        className={
+                          syncingKey === `plan:${group.planId}` ? 'animate-spin' : undefined
+                        }
+                        aria-hidden
+                      />
+                      {syncingKey === `plan:${group.planId}`
+                        ? 'در حال همگام‌سازی…'
+                        : 'همگام‌سازی طرح'}
+                    </Button>
+                  </div>
+                  <ul className="divide-y divide-border">
+                    {group.items.map((item) => (
+                      <CatalogRow key={item.key} item={item} />
+                    ))}
+                  </ul>
+                </Card>
+              ))
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Rocket className="size-5 text-brand" aria-hidden />
+                <h2 className="text-lg font-bold">محصولات افزایش بازدید</h2>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => runSync('boosts', () => api.adminPaypingSyncBoosts())}
+                disabled={syncingKey !== null || !status.configured}
+              >
+                <RefreshCw
+                  className={syncingKey === 'boosts' ? 'animate-spin' : undefined}
+                  aria-hidden
+                />
+                {syncingKey === 'boosts' ? 'در حال همگام‌سازی…' : 'همگام‌سازی افزایش بازدید'}
+              </Button>
+            </div>
+            <Card className="p-5">
+              {boostItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground">بسته‌ای برای همگام‌سازی نیست.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {boostItems.map((item) => (
+                    <CatalogRow key={item.key} item={item} />
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </section>
+        </>
       )}
     </div>
   );
 }
 
-function PlanRow({
-  plan,
-  syncing,
-  disabled,
-  onSync,
-}: {
-  plan: PaypingPlanSync;
-  syncing: boolean;
-  disabled: boolean;
-  onSync: () => void;
-}) {
-  const free = plan.priceToman <= 0;
+function CatalogRow({ item }: { item: PaypingCatalogItem }) {
   return (
-    <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 space-y-2">
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-bold">{plan.name}</h3>
-          <Badge className="rounded-full bg-secondary px-2 py-0.5" dir="ltr">
-            {plan.code}
-          </Badge>
-          <SyncBadge plan={plan} />
+          <span className="font-medium">{item.title}</span>
+          <SyncBadge item={item} />
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>{formatToman(plan.priceToman)}</span>
-          {plan.paypingProductCode ? (
+          <span>{formatToman(item.amountToman)}</span>
+          {item.productCode ? (
             <span>
-              کد محصول: <span dir="ltr">{plan.paypingProductCode}</span>
+              کد محصول: <span dir="ltr">{item.productCode}</span>
             </span>
           ) : null}
-          {plan.paypingSyncedAt ? (
-            <span>
-              آخرین همگام‌سازی:{' '}
-              {new Date(plan.paypingSyncedAt).toLocaleDateString('fa-IR')}
-            </span>
+          {item.syncedAt ? (
+            <span>آخرین همگام‌سازی: {new Date(item.syncedAt).toLocaleDateString('fa-IR')}</span>
           ) : null}
         </div>
       </div>
-      <Button
-        variant="outline"
-        onClick={onSync}
-        disabled={disabled || free}
-        className="shrink-0"
-      >
-        <RefreshCw className={syncing ? 'animate-spin' : undefined} aria-hidden />
-        {syncing ? 'در حال همگام‌سازی…' : free ? 'طرح رایگان' : 'همگام‌سازی'}
-      </Button>
-    </Card>
+    </li>
   );
 }
 
-function SyncBadge({ plan }: { plan: PaypingPlanSync }) {
-  if (plan.priceToman <= 0) {
-    return <Badge className="rounded-full bg-secondary px-2 py-0.5">رایگان</Badge>;
+function SyncBadge({ item }: { item: PaypingCatalogItem }) {
+  if (item.skipReason) {
+    return <Badge className="rounded-full bg-secondary px-2 py-0.5">ردشده</Badge>;
   }
-  if (plan.needsSync) {
+  if (item.needsSync) {
     return (
-      <Badge
-        variant="warning"
-        className="gap-1 rounded-full bg-warning/10 px-2 py-0.5"
-      >
+      <Badge variant="warning" className="gap-1 rounded-full bg-warning/10 px-2 py-0.5">
         <TriangleAlert className="size-3.5" aria-hidden />
         نیازمند همگام‌سازی
       </Badge>
@@ -223,6 +269,33 @@ function SyncBadge({ plan }: { plan: PaypingPlanSync }) {
       همگام
     </Badge>
   );
+}
+
+interface PlanGroup {
+  planId: string;
+  planName: string;
+  items: PaypingCatalogItem[];
+}
+
+function groupByPlan(items: PaypingCatalogItem[]): PlanGroup[] {
+  const groups = new Map<string, PlanGroup>();
+  for (const item of items) {
+    if (!item.planId) continue;
+    const group = groups.get(item.planId) ?? {
+      planId: item.planId,
+      planName: item.planName ?? 'طرح',
+      items: [],
+    };
+    group.items.push(item);
+    groups.set(item.planId, group);
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    items: group.items.sort(
+      (a, b) =>
+        INTERVAL_ORDER.indexOf(a.interval ?? 'PAYG') - INTERVAL_ORDER.indexOf(b.interval ?? 'PAYG'),
+    ),
+  }));
 }
 
 function messageOf(error: unknown): string {

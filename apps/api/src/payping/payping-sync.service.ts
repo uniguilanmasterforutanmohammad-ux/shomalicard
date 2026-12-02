@@ -1,14 +1,46 @@
 import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Plan } from '@prisma/client';
+import type { BoostType, Plan, PlanInterval } from '@prisma/client';
+import { priceForInterval } from '../admin/plan-pricing';
+import {
+  BOOST_SETTINGS_KEY,
+  DEFAULT_BOOST_SETTINGS,
+  normalizeBoostSettings,
+} from '../boosts/boost-settings';
 import { PrismaService } from '../prisma/prisma.service';
 import { PayPingClient, type PayPingProductInput } from './payping.client';
 
+const PLAN_INTERVALS: { interval: PlanInterval; label: string }[] = [
+  { interval: 'MONTHLY', label: 'یک‌ماهه' },
+  { interval: 'QUARTERLY', label: 'سه‌ماهه' },
+  { interval: 'SEMIANNUAL', label: 'شش‌ماهه' },
+  { interval: 'YEARLY', label: 'یک‌ساله' },
+];
+
+export interface PayPingCatalogEntry {
+  key: string;
+  kind: 'PLAN' | 'BOOST';
+  title: string;
+  description: string | null;
+  amountToman: number;
+  planId: string | null;
+  planName: string | null;
+  interval: PlanInterval | null;
+  boostType: BoostType | null;
+  skipReason?: string;
+}
+
+export interface PayPingCatalogItem extends PayPingCatalogEntry {
+  productCode: string | null;
+  syncedAt: Date | null;
+  needsSync: boolean;
+}
+
 export interface PayPingSyncItem {
-  planId: string;
-  code: string;
-  name: string;
+  key: string;
+  kind: 'PLAN' | 'BOOST';
+  title: string;
   action: 'created' | 'updated' | 'skipped' | 'failed';
-  paypingProductCode: string | null;
+  productCode: string | null;
   message?: string;
 }
 
@@ -29,42 +61,64 @@ export class PayPingSyncService {
   ) {}
 
   async status() {
-    const plans = await this.prisma.plan.findMany({
-      orderBy: [{ priceToman: 'asc' }, { name: 'asc' }],
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        priceToman: true,
-        isActive: true,
-        paypingProductCode: true,
-        paypingSyncedAt: true,
-        updatedAt: true,
-      },
+    const [plans, boostSetting, mappings] = await Promise.all([
+      this.prisma.plan.findMany({
+        where: { isActive: true },
+        orderBy: [{ priceToman: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.adminSetting.findUnique({
+        where: { key: BOOST_SETTINGS_KEY },
+        select: { value: true },
+      }),
+      this.prisma.payPingProduct.findMany(),
+    ]);
+
+    const entries = [
+      ...this.planEntries(plans),
+      ...this.boostEntries(
+        boostSetting ? normalizeBoostSettings(boostSetting.value) : DEFAULT_BOOST_SETTINGS,
+      ),
+    ];
+    const byKey = new Map(mappings.map((mapping) => [mapping.key, mapping]));
+
+    const items: PayPingCatalogItem[] = entries.map((entry) => {
+      const mapping = byKey.get(entry.key);
+      return {
+        ...entry,
+        productCode: mapping?.productCode ?? null,
+        syncedAt: mapping?.syncedAt ?? null,
+        needsSync:
+          !entry.skipReason &&
+          (!mapping || mapping.amountToman !== entry.amountToman || mapping.title !== entry.title),
+      };
     });
 
-    return {
-      configured: this.payping.configured,
-      plans: plans.map((plan) => ({
-        ...plan,
-        synced: plan.paypingProductCode !== null,
-        needsSync:
-          plan.priceToman > 0 &&
-          (plan.paypingProductCode === null ||
-            plan.paypingSyncedAt === null ||
-            plan.paypingSyncedAt.getTime() + 2_000 < plan.updatedAt.getTime()),
-      })),
-    };
+    return { configured: this.payping.configured, items };
   }
 
   async syncAll(): Promise<PayPingSyncResult> {
     this.assertConfigured();
-    const plans = await this.prisma.plan.findMany({
-      orderBy: [{ priceToman: 'asc' }, { name: 'asc' }],
-    });
+    const [plans, boostSetting] = await Promise.all([
+      this.prisma.plan.findMany({
+        where: { isActive: true },
+        orderBy: [{ priceToman: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.adminSetting.findUnique({
+        where: { key: BOOST_SETTINGS_KEY },
+        select: { value: true },
+      }),
+    ]);
+
+    const entries = [
+      ...this.planEntries(plans),
+      ...this.boostEntries(
+        boostSetting ? normalizeBoostSettings(boostSetting.value) : DEFAULT_BOOST_SETTINGS,
+      ),
+    ];
+
     const items: PayPingSyncItem[] = [];
-    for (const plan of plans) {
-      items.push(await this.syncPlan(plan));
+    for (const entry of entries) {
+      items.push(await this.syncEntry(entry));
     }
     return summarize(items);
   }
@@ -75,29 +129,99 @@ export class PayPingSyncService {
     if (!plan) {
       throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'طرح پیدا نشد.' });
     }
-    return summarize([await this.syncPlan(plan)]);
+    const items: PayPingSyncItem[] = [];
+    for (const entry of this.planEntries([plan])) {
+      items.push(await this.syncEntry(entry));
+    }
+    return summarize(items);
   }
 
-  private async syncPlan(plan: Plan): Promise<PayPingSyncItem> {
+  async syncBoosts(): Promise<PayPingSyncResult> {
+    this.assertConfigured();
+    const boostSetting = await this.prisma.adminSetting.findUnique({
+      where: { key: BOOST_SETTINGS_KEY },
+      select: { value: true },
+    });
+    const entries = this.boostEntries(
+      boostSetting ? normalizeBoostSettings(boostSetting.value) : DEFAULT_BOOST_SETTINGS,
+    );
+    const items: PayPingSyncItem[] = [];
+    for (const entry of entries) {
+      items.push(await this.syncEntry(entry));
+    }
+    return summarize(items);
+  }
+
+  private planEntries(plans: Plan[]): PayPingCatalogEntry[] {
+    const entries: PayPingCatalogEntry[] = [];
+    for (const plan of plans) {
+      const config = { ...plan, monthlyPriceToman: plan.monthlyPriceToman || plan.priceToman };
+      for (const { interval, label } of PLAN_INTERVALS) {
+        const amountToman = priceForInterval(interval, config);
+        entries.push({
+          key: `plan:${plan.id}:${interval}`,
+          kind: 'PLAN',
+          title: `${plan.name} — ${label}`,
+          description: plan.description,
+          amountToman,
+          planId: plan.id,
+          planName: plan.name,
+          interval,
+          boostType: null,
+          ...(amountToman <= 0 ? { skipReason: 'قیمت این دوره صفر است.' } : {}),
+        });
+      }
+    }
+    return entries;
+  }
+
+  private boostEntries(settings: {
+    ladder: { priceToman: number; durationDays: number };
+    top: { pricePerDayToman: number; maxDays: number };
+  }): PayPingCatalogEntry[] {
+    return [
+      {
+        key: 'boost:ladder',
+        kind: 'BOOST',
+        title: `افزایش بازدید نردبانی — ${settings.ladder.durationDays} روزه`,
+        description: `نمایش پله‌ای کسب‌وکار به مدت ${settings.ladder.durationDays} روز`,
+        amountToman: settings.ladder.priceToman,
+        planId: null,
+        planName: null,
+        interval: null,
+        boostType: 'LADDER',
+        ...(settings.ladder.priceToman <= 0 ? { skipReason: 'قیمت نردبان صفر است.' } : {}),
+      },
+      {
+        key: 'boost:top',
+        kind: 'BOOST',
+        title: 'صدر جایگاه — روزانه',
+        description: `هر روز ${settings.top.pricePerDayToman.toLocaleString('fa-IR')} تومان؛ حداکثر ${settings.top.maxDays.toLocaleString('fa-IR')} روز`,
+        amountToman: settings.top.pricePerDayToman,
+        planId: null,
+        planName: null,
+        interval: null,
+        boostType: 'TOP_POSITION',
+        ...(settings.top.pricePerDayToman <= 0 ? { skipReason: 'قیمت روزانه صفر است.' } : {}),
+      },
+    ];
+  }
+
+  private async syncEntry(entry: PayPingCatalogEntry): Promise<PayPingSyncItem> {
     const base = {
-      planId: plan.id,
-      code: plan.code,
-      name: plan.name,
-      paypingProductCode: plan.paypingProductCode,
+      key: entry.key,
+      kind: entry.kind,
+      title: entry.title,
     };
 
-    if (plan.priceToman <= 0) {
-      return {
-        ...base,
-        action: 'skipped',
-        message: 'طرح رایگان است و محصول پرداختی برای آن ساخته نمی‌شود.',
-      };
+    if (entry.skipReason) {
+      return { ...base, action: 'skipped', productCode: null, message: entry.skipReason };
     }
 
     const payload: PayPingProductInput = {
-      title: plan.name,
-      description: plan.description,
-      amount: plan.priceToman,
+      title: entry.title,
+      description: entry.description,
+      amount: entry.amountToman,
       defineAmountByUser: false,
       quantity: 1,
       haveTax: false,
@@ -105,25 +229,73 @@ export class PayPingSyncService {
     };
 
     try {
-      if (plan.paypingProductCode) {
-        await this.payping.updateProduct(plan.paypingProductCode, payload);
-        await this.prisma.plan.update({
-          where: { id: plan.id },
-          data: { paypingSyncedAt: new Date() },
-        });
-        return { ...base, action: 'updated' };
+      const existing = await this.prisma.payPingProduct.findUnique({
+        where: { key: entry.key },
+      });
+
+      // Plans synced before the per-interval catalog existed stored a single
+      // product code on the plan row; reuse it for the monthly product.
+      const legacyCode =
+        !existing && entry.kind === 'PLAN' && entry.interval === 'MONTHLY' && entry.planId
+          ? ((
+              await this.prisma.plan.findUnique({
+                where: { id: entry.planId },
+                select: { paypingProductCode: true },
+              })
+            )?.paypingProductCode ?? null)
+          : null;
+
+      let productCode: string;
+      let action: 'created' | 'updated';
+      if (existing) {
+        await this.payping.updateProduct(existing.productCode, payload);
+        productCode = existing.productCode;
+        action = 'updated';
+      } else if (legacyCode) {
+        await this.payping.updateProduct(legacyCode, payload);
+        productCode = legacyCode;
+        action = 'updated';
+      } else {
+        const created = await this.payping.createProduct(payload);
+        productCode = created.code;
+        action = 'created';
       }
 
-      const created = await this.payping.createProduct(payload);
-      await this.prisma.plan.update({
-        where: { id: plan.id },
-        data: { paypingProductCode: created.code, paypingSyncedAt: new Date() },
+      const syncedAt = new Date();
+      await this.prisma.payPingProduct.upsert({
+        where: { key: entry.key },
+        create: {
+          key: entry.key,
+          kind: entry.kind,
+          planId: entry.planId,
+          interval: entry.interval,
+          boostType: entry.boostType,
+          title: entry.title,
+          amountToman: entry.amountToman,
+          productCode,
+          syncedAt,
+        },
+        update: {
+          title: entry.title,
+          amountToman: entry.amountToman,
+          productCode,
+          syncedAt,
+        },
       });
-      return { ...base, action: 'created', paypingProductCode: created.code };
+
+      if (entry.kind === 'PLAN' && entry.planId && entry.interval === 'MONTHLY') {
+        await this.prisma.plan.update({
+          where: { id: entry.planId },
+          data: { paypingProductCode: productCode, paypingSyncedAt: syncedAt },
+        });
+      }
+
+      return { ...base, action, productCode };
     } catch (error) {
       return {
         ...base,
         action: 'failed',
+        productCode: null,
         message: error instanceof Error ? error.message : 'همگام‌سازی ناموفق بود.',
       };
     }

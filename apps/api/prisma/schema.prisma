@@ -74,6 +74,11 @@ enum PaymentStatus {
   CANCELED
 }
 
+enum InvoiceStatus {
+  ISSUED
+  VOID
+}
+
 enum FeatureKey {
   BUSINESS
   BUSINESS_CARD
@@ -161,6 +166,7 @@ model User {
   chatConversation ChatConversation?
   chatMessages     ChatMessage[]
   payments         Payment[]
+  invoices         Invoice[]
 
   @@index([createdAt])
 }
@@ -201,21 +207,21 @@ model RefreshSession {
 }
 
 model Category {
-  id         String     @id @default(uuid()) @db.Uuid
-  slug       String     @unique
+  id         String          @id @default(uuid()) @db.Uuid
+  slug       String          @unique
   name       String
-  isActive   Boolean    @default(true)
-  createdAt  DateTime   @default(now())
+  isActive   Boolean         @default(true)
+  createdAt  DateTime        @default(now())
   businesses Business[]
   boosts     BusinessBoost[]
 }
 
 model City {
-  id         String     @id @default(uuid()) @db.Uuid
-  slug       String     @unique
+  id         String          @id @default(uuid()) @db.Uuid
+  slug       String          @unique
   name       String
   province   String?
-  isActive   Boolean    @default(true)
+  isActive   Boolean         @default(true)
   businesses Business[]
   boosts     BusinessBoost[]
 }
@@ -234,16 +240,16 @@ model Business {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  owner         User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  category      Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  city          City?            @relation(fields: [cityId], references: [id], onDelete: SetNull)
-  card          BusinessCard?
-  bioLink       BioLink?
-  profile       BusinessProfile?
-  media         Media[]
-  reviews       Review[]
-  boosts        BusinessBoost[]
-  usageRecords  UsageRecord[]
+  owner        User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category     Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  city         City?            @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  card         BusinessCard?
+  bioLink      BioLink?
+  profile      BusinessProfile?
+  media        Media[]
+  reviews      Review[]
+  boosts       BusinessBoost[]
+  usageRecords UsageRecord[]
 
   @@index([status, cityId, categoryId])
   @@index([ownerId])
@@ -329,28 +335,29 @@ model Review {
 }
 
 model Plan {
-  id                  String       @id @default(uuid()) @db.Uuid
-  code                String       @unique
-  name                String
-  description         String?
-  interval            PlanInterval
-  priceToman          Int          @default(0)
-  monthlyPriceToman   Int          @default(0)
-  quarterlyDiscount   Int          @default(0)
-  semiAnnualDiscount  Int          @default(0)
-  yearlyDiscount      Int          @default(0)
-  payPerUseMarkup     Int          @default(0)
-  isActive            Boolean      @default(true)
-  allowedLinkTypes    String[]     @default([])
-  paypingProductCode  String?      @unique
-  paypingSyncedAt     DateTime?
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  id                 String       @id @default(uuid()) @db.Uuid
+  code               String       @unique
+  name               String
+  description        String?
+  interval           PlanInterval
+  priceToman         Int          @default(0)
+  monthlyPriceToman  Int          @default(0)
+  quarterlyDiscount  Int          @default(0)
+  semiAnnualDiscount Int          @default(0)
+  yearlyDiscount     Int          @default(0)
+  payPerUseMarkup    Int          @default(0)
+  isActive           Boolean      @default(true)
+  allowedLinkTypes   String[]     @default([])
+  paypingProductCode String?      @unique
+  paypingSyncedAt    DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
-  features      PlanFeature[]
-  limits        PlanLimit[]
-  subscriptions Subscription[]
-  payments      Payment[]
+  features        PlanFeature[]
+  limits          PlanLimit[]
+  subscriptions   Subscription[]
+  payments        Payment[]
+  payPingProducts PayPingProduct[]
 }
 
 model Payment {
@@ -374,11 +381,75 @@ model Payment {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan Plan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan    Plan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
+  invoice Invoice?
 
   @@index([userId, status])
   @@index([purpose, status])
+}
+
+model PayPingProduct {
+  id          String        @id @default(uuid()) @db.Uuid
+  key         String        @unique
+  kind        String
+  planId      String?       @db.Uuid
+  interval    PlanInterval?
+  boostType   BoostType?
+  title       String
+  amountToman Int
+  productCode String        @unique
+  syncedAt    DateTime
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  plan Plan? @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([kind])
+}
+
+model Invoice {
+  id            String         @id @default(uuid()) @db.Uuid
+  number        String         @unique
+  userId        String         @db.Uuid
+  paymentId     String?        @unique @db.Uuid
+  status        InvoiceStatus  @default(ISSUED)
+  purpose       PaymentPurpose
+  title         String
+  description   String?
+  subtotalToman Int
+  discountToman Int            @default(0)
+  taxToman      Int            @default(0)
+  totalToman    Int
+  buyerName     String
+  buyerPhone    String?
+  buyerEmail    String?
+  issuedAt      DateTime       @default(now())
+  paidAt        DateTime?
+  voidedAt      DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  payment Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  items   InvoiceItem[]
+
+  @@index([userId, issuedAt])
+  @@index([status, issuedAt])
+}
+
+model InvoiceItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  invoiceId      String  @db.Uuid
+  title          String
+  description    String?
+  quantity       Int     @default(1)
+  unitPriceToman Int
+  totalToman     Int
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
 }
 
 model PlanFeature {

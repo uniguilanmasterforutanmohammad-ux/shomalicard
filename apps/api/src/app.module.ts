@@ -15,6 +15,7 @@ import { validateEnv } from './config/env.schema';
 import { DirectoryModule } from './directory/directory.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
 import { HealthModule } from './health/health.module';
+import { InvoicesModule } from './invoices/invoices.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PayPingModule } from './payping/payping.module';
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module';
     RedisModule,
     StorageModule,
     EntitlementsModule,
+    InvoicesModule,
     NotificationsModule,
     AuthModule,
     AdminModule,

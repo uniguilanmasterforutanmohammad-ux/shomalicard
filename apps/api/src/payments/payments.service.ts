@@ -10,6 +10,7 @@ import type { BoostType, Payment, PaymentPurpose, PlanInterval } from '@prisma/c
 import { randomUUID } from 'node:crypto';
 import { BillingService } from '../billing/billing.service';
 import { BoostService } from '../boosts/boost.service';
+import { InvoicesService } from '../invoices/invoices.service';
 import { PayPingClient } from '../payping/payping.client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RenewPlanDto } from '../billing/dto/renew-plan.dto';
@@ -49,6 +50,7 @@ export class PaymentsService {
     private readonly payping: PayPingClient,
     private readonly billing: BillingService,
     private readonly boosts: BoostService,
+    private readonly invoices: InvoicesService,
     config: ConfigService,
   ) {
     this.webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:3000').replace(/\/+$/, '');
@@ -65,12 +67,7 @@ export class PaymentsService {
     );
 
     if (priceToman <= 0) {
-      const overview = await this.billing.applyUpgrade(
-        userId,
-        plan.id,
-        dto.interval,
-        priceToman,
-      );
+      const overview = await this.billing.applyUpgrade(userId, plan.id, dto.interval, priceToman);
       return { applied: true, overview };
     }
 
@@ -182,7 +179,10 @@ export class PaymentsService {
       // callback can be retried instead of losing a captured payment.
       await this.noteFailure(payment.id, 'تأیید پرداخت در پی‌پینگ ناموفق بود.');
       return {
-        redirectUrl: this.failureUrl(payment, 'تأیید پرداخت انجام نشد. اگر مبلغ کسر شد با پشتیبانی تماس بگیرید.'),
+        redirectUrl: this.failureUrl(
+          payment,
+          'تأیید پرداخت انجام نشد. اگر مبلغ کسر شد با پشتیبانی تماس بگیرید.',
+        ),
       };
     }
 
@@ -203,7 +203,10 @@ export class PaymentsService {
       this.logger.error(`Fulfillment failed for payment ${payment.id}`, error as Error);
       await this.noteFailure(payment.id, 'ثبت سفارش پس از پرداخت ناموفق بود.');
       return {
-        redirectUrl: this.failureUrl(payment, 'پرداخت انجام شد اما ثبت سفارش ناموفق بود. با پشتیبانی تماس بگیرید.'),
+        redirectUrl: this.failureUrl(
+          payment,
+          'پرداخت انجام شد اما ثبت سفارش ناموفق بود. با پشتیبانی تماس بگیرید.',
+        ),
       };
     }
 
@@ -355,6 +358,8 @@ export class PaymentsService {
           break;
         }
       }
+
+      await this.invoices.issueForPaymentTx(tx, payment.id);
     });
 
     if (payment.purpose === 'PLAN_UPGRADE') {
@@ -408,9 +413,7 @@ function parseCallbackFields(body: Record<string, unknown>): CallbackFields {
     status: stringOf(body.status ?? data.status),
     clientRefId: stringOf(body.clientRefId ?? data.clientRefId),
     paymentCode: stringOf(body.paymentCode ?? data.paymentCode),
-    paymentRefId: numberOf(
-      body.paymentRefId ?? body.refId ?? data.paymentRefId ?? data.refId,
-    ),
+    paymentRefId: numberOf(body.paymentRefId ?? body.refId ?? data.paymentRefId ?? data.refId),
     amount: numberOf(body.amount ?? data.amount),
   };
 }

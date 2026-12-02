@@ -246,24 +246,37 @@ Paid plan upgrades, renewals, and boosts go through the PayPing gateway. Set
 `${WEB_ORIGIN}/api/v1/payments/payping/callback`; override it with
 `PAYPING_CALLBACK_URL` when the API is reachable on another origin.
 
-| Method | Path                                    | Purpose                              |
-| ------ | --------------------------------------- | ------------------------------------ |
-| `POST` | `/api/v1/payments/checkout/upgrade`     | Create a payment for a plan upgrade  |
-| `POST` | `/api/v1/payments/checkout/renew`       | Create a payment for a renewal       |
-| `POST` | `/api/v1/payments/checkout/boost`       | Create a payment for a boost         |
-| `GET`  | `/api/v1/payments/:id`                  | Poll the status of a payment         |
-| `POST` | `/api/v1/payments/payping/callback`     | PayPing return URL (form-urlencoded) |
-| `GET`  | `/api/v1/admin/payping/status`          | Plan/product sync status             |
-| `POST` | `/api/v1/admin/payping/sync`            | Create/update all PayPing products   |
-| `POST` | `/api/v1/admin/payping/sync/:planId`    | Create/update one PayPing product    |
+| Method | Path                                 | Purpose                              |
+| ------ | ------------------------------------ | ------------------------------------ |
+| `POST` | `/api/v1/payments/checkout/upgrade`  | Create a payment for a plan upgrade  |
+| `POST` | `/api/v1/payments/checkout/renew`    | Create a payment for a renewal       |
+| `POST` | `/api/v1/payments/checkout/boost`    | Create a payment for a boost         |
+| `GET`  | `/api/v1/payments/:id`               | Poll the status of a payment         |
+| `POST` | `/api/v1/payments/payping/callback`  | PayPing return URL (form-urlencoded) |
+| `GET`  | `/api/v1/admin/payping/status`       | Catalog/product sync status          |
+| `POST` | `/api/v1/admin/payping/sync`         | Create/update every PayPing product  |
+| `POST` | `/api/v1/admin/payping/sync/boosts`  | Create/update the boost products     |
+| `POST` | `/api/v1/admin/payping/sync/:planId` | Create/update one plan's intervals   |
+| `GET`  | `/api/v1/invoices`                   | List the current user invoices       |
+| `GET`  | `/api/v1/invoices/:id`               | One invoice of the current user      |
+| `GET`  | `/api/v1/admin/invoices`             | List every invoice with filters      |
+| `POST` | `/api/v1/admin/invoices/backfill`    | Invoice paid payments missing one    |
 
 Free (zero-price) checkouts are applied immediately without contacting PayPing.
 Paid checkouts return `{ applied: false, paymentId, gatewayUrl }`; the browser
 is redirected to `gatewayUrl`. After the gateway returns, the API verifies the
 amount and `clientRefId` with PayPing and then fulfills the order in a single
-transaction. Each paid plan stores its PayPing product code, so the
+transaction. The PayPing catalog mirrors the sellable items: every paid plan is
+synced once per interval (یک‌ماهه، سه‌ماهه، شش‌ماهه، یک‌ساله) plus the boost
+products (نردبانی و صدر جایگاه روزانه). The
 «همگام‌سازی با پی‌پینگ» button on `/admin/plans` (or `/admin/payping`) creates
 missing products and updates existing ones after a price or name change.
+
+Every successful payment also issues a numbered invoice (`SC-000001`) inside
+the same fulfillment transaction. Customers see them at `/dashboard/invoices`
+and admins at `/admin/invoices`; both pages render a printable invoice and the
+admin page can backfill invoices for payments completed before invoicing
+existed.
 
 ## SMS and email providers
 
@@ -297,14 +310,14 @@ production fails closed with a `5xx` instead of silently skipping delivery.
 
 The web app ships crawl and answer-engine friendly routes out of the box:
 
-| Route                  | Purpose                                                       |
-| ---------------------- | ------------------------------------------------------------- |
-| `/robots.txt`          | Allows public pages and explicitly allows AI crawlers (GPTBot, ClaudeBot, PerplexityBot, …); blocks `/api/`, `/dashboard`, `/admin`, `/auth`, `/chat`, `/support`. |
-| `/sitemap.xml`         | Static pages plus every `PUBLISHED` business, generated from `GET /api/v1/public/businesses/sitemap`. |
-| `/llms.txt`            | Markdown index for LLM assistants, including citation rules.  |
-| `/feed.xml`            | RSS 2.0 feed of the latest published businesses.              |
-| `/manifest.webmanifest`| PWA metadata (Persian, RTL).                                  |
-| `/og-image.png`        | Branded 1200×630 Open Graph image.                            |
+| Route                   | Purpose                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/robots.txt`           | Allows public pages and explicitly allows AI crawlers (GPTBot, ClaudeBot, PerplexityBot, …); blocks `/api/`, `/dashboard`, `/admin`, `/auth`, `/chat`, `/support`. |
+| `/sitemap.xml`          | Static pages plus every `PUBLISHED` business, generated from `GET /api/v1/public/businesses/sitemap`.                                                              |
+| `/llms.txt`             | Markdown index for LLM assistants, including citation rules.                                                                                                       |
+| `/feed.xml`             | RSS 2.0 feed of the latest published businesses.                                                                                                                   |
+| `/manifest.webmanifest` | PWA metadata (Persian, RTL).                                                                                                                                       |
+| `/og-image.png`         | Branded 1200×630 Open Graph image.                                                                                                                                 |
 
 - Structured data (JSON-LD): `Organization`, `WebSite` + `SearchAction`, `FAQPage` on the home page; `LocalBusiness` with `PostalAddress`, `AggregateRating` and `Review`, plus `BreadcrumbList` on business pages; `ItemList` on directory pages.
 - Filtered, sorted or paginated directory URLs are `noindex` with a canonical pointing at the clean path; private areas also send `X-Robots-Tag: noindex, nofollow`.

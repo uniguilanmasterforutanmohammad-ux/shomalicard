@@ -9,6 +9,7 @@ import {
   Building2,
   LogOut,
   Plus,
+  ReceiptText,
   Rocket,
   ShieldCheck,
   TicketCheck,
@@ -152,6 +153,10 @@ export default function DashboardPage() {
           <Link href="/support" className={buttonClasses('outline', 'md')}>
             <TicketCheck className="size-4" aria-hidden />
             پشتیبانی
+          </Link>
+          <Link href="/dashboard/invoices" className={buttonClasses('outline', 'md')}>
+            <ReceiptText className="size-4" aria-hidden />
+            فاکتورها
           </Link>
           {user.role === 'ADMIN' ? (
             <Link href="/admin" className={buttonClasses('outline', 'md')}>

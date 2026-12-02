@@ -30,6 +30,10 @@ import type {
   PlanInterval,
   PaypingStatus,
   PaypingSyncResult,
+  InvoiceDetail,
+  InvoiceList,
+  InvoiceStatus,
+  PaymentPurpose,
   PublicUser,
   ChatConversation,
   ChatMessage,
@@ -376,6 +380,49 @@ export const api = {
   },
   adminPaypingSyncPlan(planId: string) {
     return request<PaypingSyncResult>(`/admin/payping/sync/${planId}`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  adminPaypingSyncBoosts() {
+    return request<PaypingSyncResult>('/admin/payping/sync/boosts', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  listMyInvoices(params: { page?: number; pageSize?: number } = {}) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<InvoiceList>(`/invoices${suffix}`);
+  },
+  getMyInvoice(id: string) {
+    return request<InvoiceDetail>(`/invoices/${id}`);
+  },
+  adminInvoices(
+    params: {
+      page?: number;
+      pageSize?: number;
+      status?: InvoiceStatus;
+      purpose?: PaymentPurpose;
+      search?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.status) query.set('status', params.status);
+    if (params.purpose) query.set('purpose', params.purpose);
+    if (params.search) query.set('search', params.search);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<InvoiceList>(`/admin/invoices${suffix}`);
+  },
+  adminInvoice(id: string) {
+    return request<InvoiceDetail>(`/admin/invoices/${id}`);
+  },
+  adminBackfillInvoices() {
+    return request<{ scanned: number; created: number }>('/admin/invoices/backfill', {
       method: 'POST',
       body: JSON.stringify({}),
     });

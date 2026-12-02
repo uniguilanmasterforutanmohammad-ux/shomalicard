@@ -287,6 +287,10 @@ export interface AdminCategory {
 
 export type PlanInterval = 'MONTHLY' | 'QUARTERLY' | 'SEMIANNUAL' | 'YEARLY' | 'PAYG';
 
+export type BoostType = 'LADDER' | 'TOP_POSITION';
+
+export type PaymentPurpose = 'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST';
+
 export type FeatureKey =
   | 'BUSINESS'
   | 'BUSINESS_CARD'
@@ -386,30 +390,33 @@ export type CheckoutResult =
       amountToman: number;
     };
 
-export interface PaypingPlanSync {
-  id: string;
-  code: string;
-  name: string;
-  priceToman: number;
-  isActive: boolean;
-  paypingProductCode: string | null;
-  paypingSyncedAt: string | null;
-  updatedAt: string;
-  synced: boolean;
+export interface PaypingCatalogItem {
+  key: string;
+  kind: 'PLAN' | 'BOOST';
+  title: string;
+  description: string | null;
+  amountToman: number;
+  planId: string | null;
+  planName: string | null;
+  interval: PlanInterval | null;
+  boostType: BoostType | null;
+  skipReason?: string;
+  productCode: string | null;
+  syncedAt: string | null;
   needsSync: boolean;
 }
 
 export interface PaypingStatus {
   configured: boolean;
-  plans: PaypingPlanSync[];
+  items: PaypingCatalogItem[];
 }
 
 export interface PaypingSyncItem {
-  planId: string;
-  code: string;
-  name: string;
+  key: string;
+  kind: 'PLAN' | 'BOOST';
+  title: string;
   action: 'created' | 'updated' | 'skipped' | 'failed';
-  paypingProductCode: string | null;
+  productCode: string | null;
   message?: string;
 }
 
@@ -420,6 +427,61 @@ export interface PaypingSyncResult {
   skipped: number;
   failed: number;
   items: PaypingSyncItem[];
+}
+
+export type InvoiceStatus = 'ISSUED' | 'VOID';
+
+export interface InvoiceSummary {
+  id: string;
+  number: string;
+  status: InvoiceStatus;
+  purpose: PaymentPurpose;
+  purposeLabel: string;
+  title: string;
+  totalToman: number;
+  buyerName: string;
+  buyerPhone: string | null;
+  issuedAt: string;
+  paidAt: string | null;
+  user?: {
+    id: string;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+  };
+}
+
+export interface InvoiceItem {
+  id: string;
+  title: string;
+  description: string | null;
+  quantity: number;
+  unitPriceToman: number;
+  totalToman: number;
+}
+
+export interface InvoiceDetail extends InvoiceSummary {
+  description: string | null;
+  subtotalToman: number;
+  discountToman: number;
+  taxToman: number;
+  buyerEmail: string | null;
+  voidedAt: string | null;
+  items: InvoiceItem[];
+  payment: {
+    id: string;
+    purpose: PaymentPurpose;
+    status: string;
+    paymentCode: string | null;
+    paidAt: string | null;
+  } | null;
+}
+
+export interface InvoiceList {
+  items: InvoiceSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface CityInput {

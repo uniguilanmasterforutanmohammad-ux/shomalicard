@@ -17,13 +17,19 @@ export class AdminPayPingController {
   }
 
   @Post('sync')
-  @ApiOperation({ summary: 'Create or update every paid plan as a PayPing product' })
+  @ApiOperation({ summary: 'Create or update every plan interval and boost as a PayPing product' })
   syncAll() {
     return this.sync.syncAll();
   }
 
+  @Post('sync/boosts')
+  @ApiOperation({ summary: 'Create or update the boost products in PayPing' })
+  syncBoosts() {
+    return this.sync.syncBoosts();
+  }
+
   @Post('sync/:planId')
-  @ApiOperation({ summary: 'Create or update a single plan as a PayPing product' })
+  @ApiOperation({ summary: 'Create or update every interval of a single plan' })
   syncOne(@Param('planId') planId: string) {
     return this.sync.syncOne(planId);
   }

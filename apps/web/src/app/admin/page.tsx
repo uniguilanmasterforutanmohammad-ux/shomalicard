@@ -5,6 +5,7 @@ import {
   CreditCard,
   FolderTree,
   MessageSquare,
+  ReceiptText,
   RefreshCw,
   Rocket,
   Star,
@@ -61,6 +62,12 @@ const sections = [
     icon: RefreshCw,
     title: 'همگام‌سازی پی‌پینگ',
     description: 'ساخت و ویرایش محصولات مالی پی‌پینگ و بررسی وضعیت درگاه پرداخت.',
+  },
+  {
+    href: '/admin/invoices',
+    icon: ReceiptText,
+    title: 'فاکتورها',
+    description: 'مشاهده فاکتورهای صادرشده، جست‌وجو و صدور فاکتور پرداخت‌های قدیمی.',
   },
 ];
 
