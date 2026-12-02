@@ -25,7 +25,7 @@ docker compose --profile app build api web
 
 echo "==> backing up production database"
 ssh "$host" "cd '$dir' && mkdir -p /root/backups && \
-  $compose exec -T postgres pg_dump -U \"\${POSTGRES_USER}\" -d \"\${POSTGRES_DB}\" -Fc \
+  $compose exec -T postgres sh -c 'pg_dump -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Fc' \
     > /root/backups/main-\$(date -u +%Y%m%dT%H%M%SZ).dump"
 
 echo "==> transferring images"
