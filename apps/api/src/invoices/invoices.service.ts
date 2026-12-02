@@ -7,6 +7,7 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { BOOST_TYPE_LABELS, INTERVAL_LABELS, PURPOSE_LABELS } from './invoice-labels';
 
 export interface InvoiceListQuery {
@@ -48,7 +49,10 @@ const invoiceInclude = {
 
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /**
    * Issues the invoice for a paid payment inside the caller transaction.
@@ -135,14 +139,23 @@ export class InvoicesService {
   async backfill() {
     const payments = await this.prisma.payment.findMany({
       where: { status: 'PAID', invoice: null },
-      select: { id: true },
+      select: { id: true, userId: true },
       orderBy: { paidAt: 'asc' },
     });
 
     let created = 0;
     for (const payment of payments) {
       const issued = await this.prisma.$transaction((tx) => this.issueForPaymentTx(tx, payment.id));
-      if (issued) created += 1;
+      if (issued) {
+        created += 1;
+        await this.notifications.notify({
+          userId: payment.userId,
+          type: 'INVOICE_ISSUED',
+          title: 'فاکتور شما صادر شد',
+          body: `فاکتور ${issued.number}`,
+          link: `/dashboard/invoices/${issued.id}`,
+        });
+      }
     }
 
     return { scanned: payments.length, created };

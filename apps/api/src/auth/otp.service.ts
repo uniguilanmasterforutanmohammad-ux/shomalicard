@@ -180,6 +180,26 @@ export class OtpService {
       });
     }
 
+    if (now.getTime() - user.createdAt.getTime() < 5_000) {
+      try {
+        await this.notifications.notify({
+          userId: user.id,
+          type: 'SYSTEM',
+          title: 'به شمالی‌کارد خوش آمدید',
+          body: 'برای شروع، کسب‌وکار خود را بسازید و برای تأیید ارسال کنید.',
+          link: '/dashboard',
+        });
+        await this.notifications.notifyAdmins({
+          type: 'SYSTEM',
+          title: 'کاربر جدید ثبت‌نام کرد',
+          body: identifier,
+          link: `/admin/users/${user.id}`,
+        });
+      } catch {
+        // A notification failure must never block sign-in.
+      }
+    }
+
     return user;
   }
 }

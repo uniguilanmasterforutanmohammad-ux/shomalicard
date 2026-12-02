@@ -21,7 +21,13 @@ export class ReviewsService {
   async submit(userId: string, slug: string, dto: CreateReviewDto) {
     const business = await this.prisma.business.findFirst({
       where: { slug, status: 'PUBLISHED' },
-      select: { id: true, profile: { select: { reviewsEnabled: true } } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        ownerId: true,
+        profile: { select: { reviewsEnabled: true } },
+      },
     });
     if (!business) {
       throw new NotFoundException({
@@ -53,7 +59,7 @@ export class ReviewsService {
       });
     }
 
-    return this.prisma.review.create({
+    const review = await this.prisma.review.create({
       data: {
         businessId: business.id,
         authorId: userId,
@@ -64,6 +70,13 @@ export class ReviewsService {
       },
       select: { id: true, status: true, createdAt: true },
     });
+    await this.notifications.notifyAdmins({
+      type: 'REVIEW_MODERATED',
+      title: 'نظر جدید در انتظار تأیید',
+      body: `${business.name} — امتیاز ${dto.rating.toLocaleString('fa-IR')} از ۵`,
+      link: '/admin/reviews',
+    });
+    return review;
   }
 
   async listForAdmin(status?: ReviewStatus) {
@@ -103,7 +116,7 @@ export class ReviewsService {
       select: {
         id: true,
         authorId: true,
-        business: { select: { name: true, slug: true } },
+        business: { select: { name: true, slug: true, ownerId: true } },
       },
     });
     if (!review) {
@@ -121,6 +134,15 @@ export class ReviewsService {
         userId: review.authorId,
         type: 'REVIEW_MODERATED',
         title: status === 'PUBLISHED' ? 'نظر شما تأیید و منتشر شد' : 'نظر شما تأیید نشد',
+        body: review.business.name,
+        link: `/b/${review.business.slug}`,
+      });
+    }
+    if (status === 'PUBLISHED' && review.business.ownerId !== review.authorId) {
+      await this.notifications.notify({
+        userId: review.business.ownerId,
+        type: 'REVIEW_MODERATED',
+        title: 'نظر جدیدی برای کسب‌وکار شما منتشر شد',
         body: review.business.name,
         link: `/b/${review.business.slug}`,
       });

@@ -12,7 +12,13 @@ function createService() {
     subscription: { findFirst: vi.fn(), update: vi.fn() },
     $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
   };
-  return { service: new SubscriptionsService(prisma as never), prisma, tx };
+  const notifications = { notify: vi.fn(), notifyAdmins: vi.fn() };
+  return {
+    service: new SubscriptionsService(prisma as never, notifications as never),
+    prisma,
+    tx,
+    notifications,
+  };
 }
 
 describe('SubscriptionsService', () => {

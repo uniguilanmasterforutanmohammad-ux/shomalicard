@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PlanInterval } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AssignSubscriptionDto } from './dto/subscription.dto';
 
@@ -22,7 +23,10 @@ const subscriptionInclude = {
 
 @Injectable()
 export class SubscriptionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async listAccounts() {
     const rows = await this.prisma.user.findMany({
@@ -90,7 +94,7 @@ export class SubscriptionsService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const subscription = await this.prisma.$transaction(async (tx) => {
       await tx.subscription.updateMany({
         where: { userId, status: { in: ['ACTIVE', 'TRIALING', 'CANCELED'] } },
         data: { status: 'EXPIRED' },
@@ -109,6 +113,14 @@ export class SubscriptionsService {
         include: subscriptionInclude,
       });
     });
+    await this.notifications.notify({
+      userId,
+      type: 'SUBSCRIPTION_CHANGED',
+      title: 'اشتراک شما به‌روزرسانی شد',
+      body: `طرح ${plan.name} برای حساب شما فعال شد.`,
+      link: '/dashboard',
+    });
+    return subscription;
   }
 
   async cancel(userId: string) {
@@ -124,11 +136,19 @@ export class SubscriptionsService {
       });
     }
 
-    return this.prisma.subscription.update({
+    const updated = await this.prisma.subscription.update({
       where: { id: subscription.id },
       data: { status: 'CANCELED', cancelAtPeriodEnd: true },
       include: subscriptionInclude,
     });
+    await this.notifications.notify({
+      userId,
+      type: 'SUBSCRIPTION_CHANGED',
+      title: 'اشتراک شما لغو شد',
+      body: 'اشتراک تا پایان دوره جاری فعال می‌ماند و سپس تمدید نمی‌شود.',
+      link: '/dashboard',
+    });
+    return updated;
   }
 }
 

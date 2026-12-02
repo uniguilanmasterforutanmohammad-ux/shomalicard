@@ -16,7 +16,7 @@ function createService() {
     $transaction: vi.fn(),
   };
   const entitlements = { assertFeature: vi.fn() };
-  const notifications = { notify: vi.fn() };
+  const notifications = { notify: vi.fn(), notifyAdmins: vi.fn() };
   return {
     service: new ReviewsService(prisma as never, entitlements as never, notifications as never),
     prisma,

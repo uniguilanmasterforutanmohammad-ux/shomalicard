@@ -38,7 +38,13 @@ function createService() {
     payment: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
   };
-  return { service: new InvoicesService(prisma as never), prisma, tx };
+  const notifications = { notify: vi.fn(), notifyAdmins: vi.fn() };
+  return {
+    service: new InvoicesService(prisma as never, notifications as never),
+    prisma,
+    tx,
+    notifications,
+  };
 }
 
 describe('InvoicesService', () => {

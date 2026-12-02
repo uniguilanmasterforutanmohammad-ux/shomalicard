@@ -191,12 +191,18 @@ customer, add internal notes, and change status/priority/assignee.
 | `POST`   | `/api/v1/notifications/read-all`       | Mark all notifications as read         |
 | `DELETE` | `/api/v1/notifications/:id`            | Delete a notification                  |
 
-In-app notifications are created for ticket creation/replies/status changes,
-live chat messages received while offline, and review moderation. The header
-bell polls every 30 seconds. When support replies publicly (ticket or live chat)
-and the user has an email address, a notification email is sent through the
-configured SMTP provider (best-effort; failures are logged and do not block the
-reply).
+In-app notifications cover every important event: ticket creation/replies/status
+changes, offline live-chat messages, review submission and moderation (author
+and business owner), business submission and admin approval/rejection/suspension,
+successful and failed payments, invoice backfill, subscription assignment or
+cancellation, account activation/deactivation and role changes, boost
+activation, plus a welcome notification for new accounts. Admins also receive
+alerts for new tickets, new businesses awaiting review, new reviews and
+successful payments. Payment notifications are best-effort and never block
+fulfillment. The header bell polls every 30 seconds. When support replies
+publicly (ticket or live chat) and the user has an email address, a notification
+email is sent through the configured SMTP provider (best-effort; failures are
+logged and do not block the reply).
 
 ### Admin
 
@@ -246,21 +252,42 @@ Paid plan upgrades, renewals, and boosts go through the PayPing gateway. Set
 `${WEB_ORIGIN}/api/v1/payments/payping/callback`; override it with
 `PAYPING_CALLBACK_URL` when the API is reachable on another origin.
 
-| Method | Path                                 | Purpose                              |
-| ------ | ------------------------------------ | ------------------------------------ |
-| `POST` | `/api/v1/payments/checkout/upgrade`  | Create a payment for a plan upgrade  |
-| `POST` | `/api/v1/payments/checkout/renew`    | Create a payment for a renewal       |
-| `POST` | `/api/v1/payments/checkout/boost`    | Create a payment for a boost         |
-| `GET`  | `/api/v1/payments/:id`               | Poll the status of a payment         |
-| `POST` | `/api/v1/payments/payping/callback`  | PayPing return URL (form-urlencoded) |
-| `GET`  | `/api/v1/admin/payping/status`       | Catalog/product sync status          |
-| `POST` | `/api/v1/admin/payping/sync`         | Create/update every PayPing product  |
-| `POST` | `/api/v1/admin/payping/sync/boosts`  | Create/update the boost products     |
-| `POST` | `/api/v1/admin/payping/sync/:planId` | Create/update one plan's intervals   |
-| `GET`  | `/api/v1/invoices`                   | List the current user invoices       |
-| `GET`  | `/api/v1/invoices/:id`               | One invoice of the current user      |
-| `GET`  | `/api/v1/admin/invoices`             | List every invoice with filters      |
-| `POST` | `/api/v1/admin/invoices/backfill`    | Invoice paid payments missing one    |
+| Method  | Path                                   | Purpose                              |
+| ------- | -------------------------------------- | ------------------------------------ |
+| `POST`  | `/api/v1/payments/checkout/upgrade`    | Create a payment for a plan upgrade  |
+| `POST`  | `/api/v1/payments/checkout/renew`      | Create a payment for a renewal       |
+| `POST`  | `/api/v1/payments/checkout/boost`      | Create a payment for a boost         |
+| `GET`   | `/api/v1/payments/:id`                 | Poll the status of a payment         |
+| `POST`  | `/api/v1/payments/fake/:id/confirm`    | Confirm a fake local payment         |
+| `POST`  | `/api/v1/payments/fake/:id/cancel`     | Cancel a fake local payment          |
+| `POST`  | `/api/v1/payments/payping/callback`    | PayPing return URL (form-urlencoded) |
+| `GET`   | `/api/v1/admin/payping/status`         | Catalog/product sync status          |
+| `POST`  | `/api/v1/admin/payping/sync`           | Create/update every PayPing product  |
+| `POST`  | `/api/v1/admin/payping/sync/boosts`    | Create/update the boost products     |
+| `POST`  | `/api/v1/admin/payping/sync/:planId`   | Create/update one plan's intervals   |
+| `GET`   | `/api/v1/invoices`                     | List the current user invoices       |
+| `GET`   | `/api/v1/invoices/:id`                 | One invoice of the current user      |
+| `GET`   | `/api/v1/admin/invoices`               | List every invoice with filters      |
+| `POST`  | `/api/v1/admin/invoices/backfill`      | Invoice paid payments missing one    |
+| `GET`   | `/api/v1/admin/users`                  | List accounts with search/filters    |
+| `GET`   | `/api/v1/admin/users/:id`              | Full account profile and activity    |
+| `PATCH` | `/api/v1/admin/users/:id`              | Activate/deactivate or change role   |
+| `GET`   | `/api/v1/admin/businesses`             | Moderation queue with status filter  |
+| `GET`   | `/api/v1/admin/businesses/:id`         | Business with card/biolink surfaces  |
+| `POST`  | `/api/v1/admin/businesses/:id/approve` | Approve and publish the business     |
+| `POST`  | `/api/v1/admin/businesses/:id/reject`  | Reject with a note for the owner     |
+| `POST`  | `/api/v1/admin/businesses/:id/suspend` | Suspend a published business         |
+
+### Fake gateway (local development)
+
+`PAYMENT_PROVIDER` selects the gateway. It defaults to `fake` outside
+production and to `payping` in production, so local checkouts never call
+PayPing and never move money. In fake mode a paid checkout returns
+`gatewayUrl = ${WEB_ORIGIN}/pay/fake/<paymentId>`; that page shows the amount
+with «پرداخت موفق» and «انصراف از پرداخت» buttons, and confirming it runs the
+same fulfillment transaction (plan/boost activation + invoice) as a real
+callback. The fake endpoints return `PAYMENT_NOT_FOUND` when
+`PAYMENT_PROVIDER=payping`, so they are inert in production.
 
 Free (zero-price) checkouts are applied immediately without contacting PayPing.
 Paid checkouts return `{ applied: false, paymentId, gatewayUrl }`; the browser
@@ -277,6 +304,24 @@ the same fulfillment transaction. Customers see them at `/dashboard/invoices`
 and admins at `/admin/invoices`; both pages render a printable invoice and the
 admin page can backfill invoices for payments completed before invoicing
 existed.
+
+Admins manage accounts at `/admin/users`: the list supports search, role and
+active filters, and each profile shows the account's businesses, subscriptions,
+payments, invoices, tickets, reviews, chat, usage counters, login sessions and
+notifications. Deactivating an account revokes its active sessions; the last
+active admin cannot be demoted and admins cannot restrict their own account.
+
+### Business publishing review
+
+Owners no longer publish directly. `POST /businesses/:id/publish` moves a draft
+to `PENDING_REVIEW` (and `POST /businesses/:id/unpublish` cancels the request).
+Public pages and directory listings only serve `PUBLISHED` businesses, so a
+pending or rejected business stays hidden. Admins review the business together
+with its business card and biolink at `/admin/businesses`, then approve
+(`PUBLISHED`), reject with a required note (`REJECTED`) or suspend a live
+business (`SUSPENDED`). The review note is shown to the owner on the dashboard
+and business edit page, and suspended businesses cannot be resubmitted by the
+owner.
 
 ## SMS and email providers
 
