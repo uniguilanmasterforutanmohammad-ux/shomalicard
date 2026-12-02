@@ -9,6 +9,7 @@ import type { Prisma } from '@prisma/client';
 import { randomToken } from '../common/utils/crypto.util';
 import { slugify, withSlugSuffix } from '../common/utils/slug';
 import { EntitlementsService } from '../entitlements/entitlements.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { businessDetailInclude, toBusinessDetail, type BusinessDetail } from './business.mapper';
 import type {
@@ -31,6 +32,7 @@ export interface BusinessSummary {
   tagline: string | null;
   status: string;
   publishedAt: Date | null;
+  reviewNote: string | null;
   updatedAt: Date;
   city: { slug: string; name: string } | null;
   category: { slug: string; name: string } | null;
@@ -59,6 +61,7 @@ export class BusinessesService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly entitlements: EntitlementsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async listMine(userId: string): Promise<BusinessSummary[]> {
@@ -72,6 +75,7 @@ export class BusinessesService {
         tagline: true,
         status: true,
         publishedAt: true,
+        reviewNote: true,
         updatedAt: true,
         city: { select: { slug: true, name: true } },
         category: { select: { slug: true, name: true } },
@@ -88,6 +92,7 @@ export class BusinessesService {
       tagline: row.tagline,
       status: row.status,
       publishedAt: row.publishedAt,
+      reviewNote: row.reviewNote,
       updatedAt: row.updatedAt,
       city: row.city,
       category: row.category,
@@ -201,21 +206,49 @@ export class BusinessesService {
         message: 'کسب‌وکارهای تعلیق‌شده را نمی‌توان منتشر کرد.',
       });
     }
+    if (existing.status === 'PENDING_REVIEW') {
+      throw new BadRequestException({
+        code: 'BUSINESS_ALREADY_IN_REVIEW',
+        message: 'این کسب‌وکار در صف بررسی مدیران است.',
+      });
+    }
+    if (existing.status === 'PUBLISHED') {
+      return this.getMine(userId, id);
+    }
     await this.assertDisplayQuota(userId, id);
 
     const business = await this.prisma.business.update({
       where: { id },
-      data: { status: 'PUBLISHED', publishedAt: existing.publishedAt ?? new Date() },
+      data: { status: 'PENDING_REVIEW', reviewNote: null },
       include: businessDetailInclude,
+    });
+    await this.notifications.notify({
+      userId,
+      type: 'BUSINESS_SUBMITTED',
+      title: 'درخواست انتشار کسب‌وکار ثبت شد',
+      body: `${business.name} پس از تأیید مدیران نمایش داده می‌شود.`,
+      link: `/dashboard/businesses/${id}`,
+    });
+    await this.notifications.notifyAdmins({
+      type: 'BUSINESS_SUBMITTED',
+      title: 'کسب‌وکار جدید در انتظار تأیید',
+      body: business.name,
+      link: `/admin/businesses/${id}`,
     });
     return this.withEntitlements(toBusinessDetail(business, (key) => this.mediaUrl(key)));
   }
 
   async unpublish(userId: string, id: string): Promise<OwnedBusinessDetail> {
-    await this.findOwned(userId, id);
+    const existing = await this.findOwned(userId, id);
+    if (existing.status === 'SUSPENDED') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_SUSPENDED',
+        message: 'کسب‌وکار تعلیق‌شده فقط توسط مدیران قابل بازبینی است.',
+      });
+    }
     const business = await this.prisma.business.update({
       where: { id },
-      data: { status: 'DRAFT' },
+      data: { status: 'DRAFT', reviewNote: null },
       include: businessDetailInclude,
     });
     return this.withEntitlements(toBusinessDetail(business, (key) => this.mediaUrl(key)));
@@ -319,7 +352,11 @@ export class BusinessesService {
     if (limit === undefined || limit === null) return;
 
     const published = await this.prisma.business.count({
-      where: { ownerId: userId, status: 'PUBLISHED', NOT: { id } },
+      where: {
+        ownerId: userId,
+        status: { in: ['PUBLISHED', 'PENDING_REVIEW'] },
+        NOT: { id },
+      },
     });
     if (published >= limit) {
       throw new ForbiddenException({

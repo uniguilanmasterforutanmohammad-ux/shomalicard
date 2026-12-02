@@ -12,7 +12,9 @@ import { ArrowRight } from 'lucide-react';
 
 const STATUS_LABELS: Record<BusinessStatus, string> = {
   DRAFT: 'پیش‌نویس',
+  PENDING_REVIEW: 'در انتظار تأیید',
   PUBLISHED: 'منتشرشده',
+  REJECTED: 'ردشده',
   SUSPENDED: 'تعلیق‌شده',
 };
 
@@ -64,14 +66,16 @@ export default function EditBusinessPage() {
     setNotice(null);
     try {
       const updated =
-        business.status === 'PUBLISHED'
+        business.status === 'PUBLISHED' || business.status === 'PENDING_REVIEW'
           ? await api.unpublishBusiness(business.id)
           : await api.publishBusiness(business.id);
       setBusiness(updated);
       setNotice(
         updated.status === 'PUBLISHED'
           ? 'کسب‌وکار منتشر شد و در دایرکتوری نمایش داده می‌شود.'
-          : 'کسب‌وکار به پیش‌نویس منتقل شد.',
+          : updated.status === 'PENDING_REVIEW'
+            ? 'درخواست انتشار ثبت شد و پس از تأیید مدیران نمایش داده می‌شود.'
+            : 'کسب‌وکار به پیش‌نویس منتقل شد.',
       );
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'تغییر وضعیت ناموفق بود.');
@@ -167,7 +171,11 @@ export default function EditBusinessPage() {
               disabled={busy || business.status === 'SUSPENDED'}
               className="focus-ring rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {business.status === 'PUBLISHED' ? 'لغو انتشار' : 'انتشار'}
+              {business.status === 'PUBLISHED'
+                ? 'لغو انتشار'
+                : business.status === 'PENDING_REVIEW'
+                  ? 'لغو درخواست انتشار'
+                  : 'ارسال برای تأیید'}
             </button>
             {business.status === 'PUBLISHED' ? (
               <Link
@@ -198,6 +206,11 @@ export default function EditBusinessPage() {
       {notice ? (
         <div className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-success">
           {notice}
+        </div>
+      ) : null}
+      {business.reviewNote ? (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          یادداشت بررسی مدیران: {business.reviewNote}
         </div>
       ) : null}
       {actionError ? (

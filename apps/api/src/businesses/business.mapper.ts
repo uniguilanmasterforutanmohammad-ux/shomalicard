@@ -28,6 +28,8 @@ export interface BusinessDetail {
   description: string | null;
   status: string;
   publishedAt: Date | null;
+  reviewNote: string | null;
+  reviewedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   city: { id: string; slug: string; name: string } | null;
@@ -97,6 +99,8 @@ export function toBusinessDetail(
     description: business.description,
     status: business.status,
     publishedAt: business.publishedAt,
+    reviewNote: business.reviewNote,
+    reviewedAt: business.reviewedAt,
     createdAt: business.createdAt,
     updatedAt: business.updatedAt,
     city: business.city,

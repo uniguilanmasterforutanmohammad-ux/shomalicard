@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
+  BriefcaseBusiness,
   CreditCard,
   FolderTree,
   MessageSquare,
@@ -16,6 +17,12 @@ import {
 import { Card } from '@/components/ui/card';
 
 const sections = [
+  {
+    href: '/admin/businesses',
+    icon: BriefcaseBusiness,
+    title: 'بررسی کسب‌وکارها',
+    description: 'تأیید، رد یا تعلیق انتشار کسب‌وکار همراه با کارت ویزیت و بیولینک.',
+  },
   {
     href: '/admin/users',
     icon: UserCog,

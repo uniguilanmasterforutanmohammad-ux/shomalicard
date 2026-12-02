@@ -29,7 +29,9 @@ import type { BusinessStatus, BusinessSummary } from '@/lib/types';
 
 const STATUS_LABELS: Record<BusinessStatus, string> = {
   DRAFT: 'پیش‌نویس',
+  PENDING_REVIEW: 'در انتظار تأیید',
   PUBLISHED: 'منتشرشده',
+  REJECTED: 'ردشده',
   SUSPENDED: 'تعلیق‌شده',
 };
 
@@ -74,7 +76,7 @@ export default function DashboardPage() {
     setTogglingId(business.id);
     setActionError(null);
     try {
-      if (business.status === 'PUBLISHED') {
+      if (business.status === 'PUBLISHED' || business.status === 'PENDING_REVIEW') {
         await api.unpublishBusiness(business.id);
       } else {
         await api.publishBusiness(business.id);
@@ -248,6 +250,11 @@ export default function DashboardPage() {
                     /b/{business.slug}
                   </span>
                 </div>
+                {business.reviewNote ? (
+                  <p className="rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    یادداشت بررسی: {business.reviewNote}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <Link
                     href={`/dashboard/businesses/${business.id}`}
@@ -279,7 +286,9 @@ export default function DashboardPage() {
                         ? 'در حال اعمال…'
                         : business.status === 'PUBLISHED'
                           ? 'غیرفعال‌سازی نمایش'
-                          : 'فعال‌سازی نمایش'}
+                          : business.status === 'PENDING_REVIEW'
+                            ? 'لغو درخواست انتشار'
+                            : 'ارسال برای تأیید'}
                     </Button>
                   ) : null}
                 </div>
@@ -295,6 +304,12 @@ export default function DashboardPage() {
 function statusClass(status: BusinessStatus): string {
   if (status === 'PUBLISHED') {
     return 'bg-success/10 text-success';
+  }
+  if (status === 'PENDING_REVIEW') {
+    return 'bg-warning/10 text-warning';
+  }
+  if (status === 'REJECTED') {
+    return 'bg-destructive/10 text-destructive';
   }
   if (status === 'SUSPENDED') {
     return 'bg-destructive/10 text-destructive';

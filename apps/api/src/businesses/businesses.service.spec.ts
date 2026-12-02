@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BusinessesService } from './businesses.service';
 
@@ -8,7 +9,12 @@ function createService() {
   const config = { get: vi.fn() };
   const entitlements = {};
   return {
-    service: new BusinessesService(prisma as never, config as never, entitlements as never),
+    service: new BusinessesService(
+      prisma as never,
+      config as never,
+      entitlements as never,
+      { notify: vi.fn(), notifyAdmins: vi.fn() } as never,
+    ),
     prisma,
   };
 }
@@ -58,5 +64,91 @@ describe('BusinessesService.publicSitemap', () => {
       updatedAt: '2026-01-02T03:04:05.000Z',
     });
     expect(result.items[1].updatedAt).toBe('2026-03-05T06:07:08.000Z');
+  });
+});
+
+describe('BusinessesService.publish', () => {
+  function createPublishService(status = 'DRAFT') {
+    const business = {
+      id: 'business-1',
+      slug: 'cafe',
+      name: 'کافه',
+      tagline: null,
+      description: null,
+      status,
+      publishedAt: null,
+      reviewNote: null,
+      reviewedAt: null,
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+      updatedAt: new Date('2026-12-01T00:00:00Z'),
+      city: null,
+      category: null,
+      card: null,
+      bioLink: null,
+      profile: null,
+      media: [],
+      reviews: [],
+    };
+    const prisma = {
+      business: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'business-1',
+          name: 'کافه',
+          slug: 'cafe',
+          status,
+          publishedAt: null,
+        }),
+        count: vi.fn().mockResolvedValue(0),
+        update: vi.fn().mockResolvedValue({ ...business, status: 'PENDING_REVIEW' }),
+      },
+    };
+    const config = { get: vi.fn() };
+    const entitlements = {
+      maxBusinessesForUser: vi.fn().mockResolvedValue(null),
+      forBusiness: vi.fn().mockResolvedValue({ allowedLinkTypes: null }),
+    };
+    return {
+      service: new BusinessesService(
+        prisma as never,
+        config as never,
+        entitlements as never,
+        { notify: vi.fn(), notifyAdmins: vi.fn() } as never,
+      ),
+      prisma,
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('sends a draft to admin review instead of publishing it directly', async () => {
+    const { service, prisma } = createPublishService();
+
+    const result = await service.publish('user-1', 'business-1');
+
+    expect(prisma.business.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'business-1' },
+        data: { status: 'PENDING_REVIEW', reviewNote: null },
+      }),
+    );
+    expect(result.status).toBe('PENDING_REVIEW');
+  });
+
+  it('refuses to submit a suspended business', async () => {
+    const { service } = createPublishService('SUSPENDED');
+
+    await expect(service.publish('user-1', 'business-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('does not let owners unpublish a suspended business', async () => {
+    const { service } = createPublishService('SUSPENDED');
+
+    await expect(service.unpublish('user-1', 'business-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });
