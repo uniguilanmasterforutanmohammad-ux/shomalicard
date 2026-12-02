@@ -16,6 +16,14 @@ category. Plans are monthly, quarterly, semi-annual, yearly, or pay-as-you-go
 NestJS 12 · Next.js 16 (App Router) · Prisma 6 · PostgreSQL 17 · Redis 7 ·
 MinIO (S3) · Nginx · Docker Compose · Swagger/OpenAPI · Tailwind CSS 4.
 
+## Versioning
+
+The platform follows semantic versioning and shows the current version in the
+site footer (`apps/web/src/lib/version.ts`). Bump it with every change: patch
+for fixes, minor for new features, major for breaking changes. Keep the version
+in sync across the root, `apps/api` and `apps/web` `package.json` files, then
+commit the bump together with the change.
+
 ## Repository layout
 
 ```
