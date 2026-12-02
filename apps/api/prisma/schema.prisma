@@ -23,7 +23,9 @@ enum OtpPurpose {
 
 enum BusinessStatus {
   DRAFT
+  PENDING_REVIEW
   PUBLISHED
+  REJECTED
   SUSPENDED
 }
 
@@ -131,6 +133,16 @@ enum NotificationType {
   TICKET_REPLY
   TICKET_STATUS_CHANGED
   REVIEW_MODERATED
+  BUSINESS_SUBMITTED
+  BUSINESS_APPROVED
+  BUSINESS_REJECTED
+  BUSINESS_SUSPENDED
+  PAYMENT_SUCCEEDED
+  PAYMENT_FAILED
+  INVOICE_ISSUED
+  SUBSCRIPTION_CHANGED
+  ACCOUNT_UPDATED
+  BOOST_ACTIVATED
   CHAT_MESSAGE
   SYSTEM
 }
@@ -237,6 +249,8 @@ model Business {
   description String?
   status      BusinessStatus @default(DRAFT)
   publishedAt DateTime?
+  reviewNote  String?
+  reviewedAt  DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
