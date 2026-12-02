@@ -21,6 +21,7 @@
     "db:migrate": "pnpm --filter @shomalicard/api prisma:migrate",
     "db:deploy": "pnpm --filter @shomalicard/api prisma:deploy",
     "db:seed": "pnpm --filter @shomalicard/api prisma:seed",
+    "db:backup": "bash scripts/db-backup.sh",
     "db:studio": "pnpm --filter @shomalicard/api prisma:studio",
     "infra:up": "docker compose up -d postgres redis minio minio-init",
     "infra:down": "docker compose down"

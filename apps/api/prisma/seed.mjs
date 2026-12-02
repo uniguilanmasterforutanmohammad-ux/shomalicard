@@ -136,6 +136,16 @@ async function main() {
     console.log(`Promoted ${phone} to ADMIN.`);
   }
 
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (adminEmail) {
+    await prisma.user.upsert({
+      where: { email: adminEmail },
+      create: { email: adminEmail, role: 'ADMIN', emailVerifiedAt: new Date() },
+      update: { role: 'ADMIN' },
+    });
+    console.log(`Promoted ${adminEmail} to ADMIN.`);
+  }
+
   console.log(
     `Seeded ${cities.length} cities, ${categories.length} categories and ${plans.length} plans.`,
   );

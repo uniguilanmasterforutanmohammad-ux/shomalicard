@@ -152,13 +152,6 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
             />
           ) : null}
 
-          {!overview.canUpgrade ? (
-            <Alert variant="info" title="ساخت کسب‌وکار لازم است">
-              برای انتخاب یا ارتقای طرح ابتدا یک کسب‌وکار بسازید؛ طرح انتخابی روی همه کسب‌وکارهای
-              شما اعمال می‌شود.
-            </Alert>
-          ) : null}
-
           <div className="space-y-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Sparkles className="size-4 text-brand" aria-hidden />
@@ -175,7 +168,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
                     key={plan.id}
                     plan={plan}
                     busy={busyKey === `upgrade:${plan.id}`}
-                    disabled={!overview.canUpgrade || busyKey !== null}
+                    disabled={busyKey !== null}
                     onSelect={(interval) => upgrade(plan.id, interval)}
                   />
                 ))}

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PlanInterval, Prisma } from '@prisma/client';
 import { priceForInterval } from '../admin/plan-pricing';
 import { addPeriod } from '../admin/subscriptions.service';
@@ -72,7 +67,7 @@ export class BillingService {
       usage: { businesses: businessCount, maxBusinesses },
       features: Object.fromEntries(entitlements.features),
       limits: Object.fromEntries(entitlements.limits),
-      canUpgrade: businessCount > 0,
+      canUpgrade: true,
       subscription: subscription ? subscriptionInfo(subscription, now) : null,
       plans: plans.map((plan) => ({
         id: plan.id,
@@ -102,23 +97,16 @@ export class BillingService {
   }
 
   async prepareUpgrade(userId: string, planId: string, interval: PurchasableInterval) {
-    const [plan, businessCount, entitlements] = await Promise.all([
+    const [plan, entitlements] = await Promise.all([
       this.prisma.plan.findFirst({
         where: { id: planId, isActive: true },
         include: { features: true, limits: true },
       }),
-      this.prisma.business.count({ where: { ownerId: userId } }),
       this.entitlements.forUser(userId),
     ]);
 
     if (!plan) {
       throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'طرح پیدا نشد.' });
-    }
-    if (businessCount === 0) {
-      throw new BadRequestException({
-        code: 'BUSINESS_REQUIRED',
-        message: 'پیش از انتخاب طرح، یک کسب‌وکار بسازید.',
-      });
     }
 
     const currentPlanRecord = entitlements.plan

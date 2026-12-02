@@ -51,3 +51,16 @@ them here, for example:
 
 - Do not modify this file unless explicitly asked.
 - Prefer minimal, focused changes and follow existing patterns once code exists.
+
+## Database Safety (Hard Rule)
+
+- Never wipe, reset, or recreate the database or its schema. This includes
+  `prisma migrate dev`, `prisma migrate reset`, `prisma db push --force-reset`,
+  `DROP SCHEMA`, and any command that may trigger an implicit reset.
+- Apply schema changes only with `prisma migrate deploy` against reviewed
+  migration files. If a migration is missing from `_prisma_migrations`, baseline
+  it with `prisma migrate resolve --applied <migration>`; never reset to fix it.
+- Take a backup before any schema or data migration: `pnpm db:backup`
+  (writes `backups/shomalicard-<timestamp>.dump`, keeps the last 14).
+- Restoring the admin: set `ADMIN_EMAIL` in `.env` and run `pnpm db:seed`, or run
+  `UPDATE "User" SET role='ADMIN' WHERE email='<address>';`.
