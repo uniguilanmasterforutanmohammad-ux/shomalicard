@@ -216,8 +216,29 @@ async function ensureUser(owner) {
   return { ...user, token: signToken(user) };
 }
 
+async function ensureSubscription(adminToken, user, planId) {
+  const active = await prisma.subscription.findFirst({
+    where: {
+      userId: user.id,
+      status: { in: ['ACTIVE', 'TRIALING'] },
+      currentPeriodEnd: { gt: new Date() },
+    },
+    select: { id: true },
+  });
+  if (active) return false;
+  await request(adminToken, 'POST', `/admin/subscriptions/${user.id}/subscription`, { planId });
+  return true;
+}
+
+function pngSize(file) {
+  const buffer = fs.readFileSync(file);
+  if (buffer.length < 24 || buffer.readUInt32BE(0) !== 0x89504e47) return {};
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+
 async function uploadImage(token, businessId, kind, file) {
   const buffer = fs.readFileSync(file);
+  const { width, height } = pngSize(file);
   const presign = await request(token, 'POST', `/businesses/${businessId}/media/presign`, {
     kind,
     mimeType: 'image/png',
@@ -238,6 +259,8 @@ async function uploadImage(token, businessId, kind, file) {
     mimeType: 'image/png',
     sizeBytes: buffer.length,
     objectKey: presign.objectKey,
+    width,
+    height,
   });
 }
 
@@ -245,12 +268,19 @@ async function main() {
   const admin = await prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true } });
   if (!admin) throw new Error('no active admin user found');
   const adminToken = signToken(admin);
+  const ecoPlan = await prisma.plan.findUnique({ where: { code: 'eco' }, select: { id: true } });
+  if (!ecoPlan) throw new Error('eco plan not found');
 
   let created = 0;
   let skipped = 0;
 
   for (const demo of DEMOS) {
     const slug = demo.business.slug;
+    const owner = await ensureUser(demo.owner);
+    if (await ensureSubscription(adminToken, owner, ecoPlan.id)) {
+      console.log(`subscribed ${demo.owner.email} to eco`);
+    }
+
     const existing = await prisma.business.findUnique({ where: { slug }, select: { id: true, status: true } });
     if (existing) {
       console.log(`skip ${slug} (exists, status=${existing.status})`);
@@ -258,7 +288,6 @@ async function main() {
       continue;
     }
 
-    const owner = await ensureUser(demo.owner);
     const business = await request(owner.token, 'POST', '/businesses', demo.business);
     console.log(`created ${slug} (${business.id})`);
 
