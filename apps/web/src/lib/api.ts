@@ -678,6 +678,12 @@ export const api = {
       body: JSON.stringify({ input }),
     });
   },
+  submitVerificationInput(id: string, input: Record<string, unknown>) {
+    return request<VerificationRequest>(`/verifications/${id}/input`, {
+      method: 'POST',
+      body: JSON.stringify({ input }),
+    });
+  },
   checkoutVerification(id: string) {
     return request<CheckoutResult>(`/verifications/${id}/checkout`, {
       method: 'POST',

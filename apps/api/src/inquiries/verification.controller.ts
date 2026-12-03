@@ -58,6 +58,17 @@ export class VerificationController {
   }
 
   @ApiBearerAuth()
+  @Post(':id/input')
+  @ApiOperation({ summary: 'Store the merged, deduplicated verification form' })
+  submitInput(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() dto: SubmitVerificationStepDto,
+  ) {
+    return this.verifications.submitInput(userId, id, dto.input);
+  }
+
+  @ApiBearerAuth()
   @Post(':id/checkout')
   @ApiOperation({ summary: 'Create the verification invoice/payment' })
   checkout(@CurrentUser('id') userId: string, @Param('id') id: string) {

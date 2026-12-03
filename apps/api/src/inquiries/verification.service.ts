@@ -142,6 +142,74 @@ export class VerificationService {
     return this.getMine(userId, requestId);
   }
 
+  /**
+   * Stores the whole verification form in one call. Steps often ask for the
+   * same values (national code, mobile, birth date), so the form is merged and
+   * deduplicated by field key before being fanned out to each step.
+   */
+  async submitInput(userId: string, requestId: string, input: Record<string, unknown>) {
+    const request = await this.requireOwned(userId, requestId);
+    if (request.status !== 'DRAFT') {
+      throw new ConflictException({
+        code: 'VERIFICATION_LOCKED',
+        message: 'این درخواست دیگر قابل ویرایش نیست.',
+      });
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { phone: true },
+    });
+
+    const stepFields = request.steps.map((step) => ({
+      step,
+      fields: parseFields(step.inquiryService.fields),
+    }));
+
+    const merged: Record<string, unknown> = { ...input };
+    if (user?.phone) {
+      for (const { fields } of stepFields) {
+        for (const field of fields) {
+          if (field.type === 'mobile') merged[field.key] = user.phone;
+        }
+      }
+    }
+
+    const union: ReturnType<typeof parseFields> = [];
+    const seen = new Set<string>();
+    for (const { fields } of stepFields) {
+      for (const field of fields) {
+        if (seen.has(field.key)) continue;
+        seen.add(field.key);
+        union.push(field);
+      }
+    }
+    validateInquiryInput(union, merged);
+
+    const updates = stepFields.map(({ step, fields }) => {
+      const subset: Record<string, unknown> = {};
+      for (const field of fields) {
+        if (merged[field.key] !== undefined) subset[field.key] = merged[field.key];
+      }
+      const clean = validateInquiryInput(fields, subset);
+      return this.prisma.verificationRequestStep.update({
+        where: { id: step.id },
+        data: { input: clean as Prisma.InputJsonValue },
+      });
+    });
+
+    const totalToman = request.steps.reduce((sum, step) => sum + step.priceToman, 0);
+    await this.prisma.$transaction([
+      ...updates,
+      this.prisma.verificationRequest.update({
+        where: { id: requestId },
+        data: { status: 'AWAITING_PAYMENT', totalToman },
+      }),
+    ]);
+
+    return this.getMine(userId, requestId);
+  }
+
   async checkout(userId: string, requestId: string) {
     const request = await this.requireOwned(userId, requestId);
     if (request.status === 'COMPLETED' || request.status === 'PROCESSING') {

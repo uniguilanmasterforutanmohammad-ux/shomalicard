@@ -13,7 +13,10 @@ import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
 import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Stepper } from '@/components/ui/stepper';
+import { WheelDatePicker } from '@/components/ui/wheel-date-picker';
 import { PaymentReceipt } from '@/components/payment-receipt';
+import { toGregorian, toJalali } from '@/lib/jalali';
+import { useSession } from '@/lib/use-session';
 import type {
   InquiryField,
   VerificationRequest,
@@ -41,19 +44,66 @@ const STEP_META: Record<string, { label: string; tone: string }> = {
   SKIPPED: { label: 'ردشده', tone: 'text-muted-foreground' },
 };
 
-function emptyValues(fields: InquiryField[], input: Record<string, unknown> | null) {
+function emptyValues(
+  fields: InquiryField[],
+  input: Record<string, unknown> | null,
+  phone: string | null,
+) {
   const values: Record<string, string | boolean> = {};
   for (const field of fields) {
     const current = input?.[field.key];
     if (field.type === 'boolean') values[field.key] = current === true;
+    else if (field.type === 'mobile' && phone) values[field.key] = phone;
     else values[field.key] = current === undefined || current === null ? '' : String(current);
   }
   return values;
 }
 
-function stepIndex(request: VerificationRequest) {
-  const index = request.steps.findIndex((step) => step.input === null);
-  return index === -1 ? request.steps.length : index;
+function mergeFields(steps: VerificationStep[]): InquiryField[] {
+  const merged: InquiryField[] = [];
+  const index = new Map<string, InquiryField>();
+  for (const step of steps) {
+    for (const field of step.service.fields) {
+      const existing = index.get(field.key);
+      if (!existing) {
+        const copy = { ...field };
+        index.set(field.key, copy);
+        merged.push(copy);
+        continue;
+      }
+      if (field.required) existing.required = true;
+    }
+  }
+  return merged;
+}
+
+function mergeInputs(steps: VerificationStep[]): Record<string, unknown> | null {
+  const merged: Record<string, unknown> = {};
+  let hasAny = false;
+  for (const step of steps) {
+    if (!step.input) continue;
+    for (const [key, value] of Object.entries(step.input)) {
+      if (value === null || value === undefined) continue;
+      if (merged[key] === undefined) merged[key] = value;
+      hasAny = true;
+    }
+  }
+  return hasAny ? merged : null;
+}
+
+function parseDateValue(value: string): Date | null {
+  const match = value.trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year > 1700) return new Date(year, month - 1, day);
+  return toGregorian(year, month, day);
+}
+
+function formatDateValue(date: Date): string {
+  const { jy, jm, jd } = toJalali(date);
+  return `${jy}/${jm}/${jd}`;
 }
 
 export function VerificationFlow({
@@ -63,24 +113,20 @@ export function VerificationFlow({
   initial: VerificationRequest;
   paymentSuccess?: boolean;
 }) {
+  const session = useSession();
   const [request, setRequest] = useState(initial);
   const [values, setValues] = useState<Record<string, string | boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
 
-  const currentIndex = useMemo(() => stepIndex(request), [request]);
-  const currentStep: VerificationStep | undefined = request.steps[currentIndex];
-  const currentStepId = currentStep?.id;
-  const currentStepInput = currentStep?.input;
+  const accountPhone = session.status === 'ready' ? session.user.phone : null;
+  const fields = useMemo(() => mergeFields(request.steps), [request.steps]);
+  const completedSteps = request.steps.filter((step) => step.input !== null).length;
 
   useEffect(() => {
-    if (!currentStep) {
-      setValues({});
-      return;
-    }
-    setValues(emptyValues(currentStep.service.fields, currentStep.input));
-  }, [currentStepId, currentStepInput, currentStep]);
+    setValues(emptyValues(fields, mergeInputs(request.steps), accountPhone));
+  }, [fields, request.steps, accountPhone]);
 
   const refresh = useCallback(async () => {
     const updated = await api.getVerification(request.id);
@@ -97,11 +143,10 @@ export function VerificationFlow({
   }, [request.status, refresh]);
 
   async function submitStep() {
-    if (!currentStep) return;
     setSubmitting(true);
     setError(null);
     try {
-      const updated = await api.submitVerificationStep(request.id, currentStep.id, values);
+      const updated = await api.submitVerificationInput(request.id, values);
       setRequest(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'ثبت اطلاعات ناموفق بود.');
@@ -150,7 +195,7 @@ export function VerificationFlow({
         </div>
 
         <Stepper
-          current={Math.min(currentIndex, request.steps.length - 1)}
+          current={Math.min(completedSteps, request.steps.length - 1)}
           steps={request.steps.map((step) => ({
             label: step.service.title,
             description:
@@ -169,20 +214,22 @@ export function VerificationFlow({
         </Alert>
       ) : null}
 
-      {request.status === 'DRAFT' && currentStep ? (
+      {request.status === 'DRAFT' && request.steps.length > 0 ? (
         <Card className="space-y-4 p-5">
           <div>
-            <h2 className="font-bold">{currentStep.service.title}</h2>
-            {currentStep.service.description ? (
-              <p className="mt-1 text-sm text-muted-foreground">{currentStep.service.description}</p>
-            ) : null}
+            <h2 className="font-bold">اطلاعات مورد نیاز استعلام‌ها</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              همه اطلاعات لازم برای {faNumber(request.steps.length)} استعلام را یک‌بار وارد کنید؛
+              مقادیر تکراری فقط یک بار پرسیده می‌شوند.
+            </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {currentStep.service.fields.map((field) => (
+            {fields.map((field) => (
               <FieldInput
                 key={field.key}
                 field={field}
                 value={values[field.key]}
+                locked={field.type === 'mobile' && Boolean(accountPhone)}
                 onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
               />
             ))}
@@ -190,7 +237,7 @@ export function VerificationFlow({
           <div className="flex justify-end">
             <Button onClick={submitStep} disabled={submitting}>
               {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-              ثبت و مرحله بعد
+              ثبت اطلاعات و ادامه
             </Button>
           </div>
         </Card>
@@ -305,10 +352,12 @@ export function VerificationFlow({
 function FieldInput({
   field,
   value,
+  locked = false,
   onChange,
 }: {
   field: InquiryField;
   value: string | boolean | undefined;
+  locked?: boolean;
   onChange: (value: string | boolean) => void;
 }) {
   if (field.type === 'boolean') {
@@ -317,6 +366,7 @@ function FieldInput({
         <input
           type="checkbox"
           checked={value === true}
+          disabled={locked}
           onChange={(event) => onChange(event.target.checked)}
           className="size-4 accent-[var(--brand)]"
         />
@@ -334,6 +384,7 @@ function FieldInput({
         </span>
         <select
           value={typeof value === 'string' ? value : ''}
+          disabled={locked}
           onChange={(event) => onChange(event.target.value)}
           className="h-11 w-full rounded-field border border-input bg-field px-3 text-sm shadow-field focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
@@ -345,6 +396,24 @@ function FieldInput({
           ))}
         </select>
       </label>
+    );
+  }
+
+  if (field.type === 'date') {
+    const current = typeof value === 'string' ? value : '';
+    return (
+      <div className="space-y-1.5 text-sm sm:col-span-2">
+        <span className="font-medium">
+          {field.label}
+          {field.required ? <span className="text-destructive"> *</span> : null}
+        </span>
+        <WheelDatePicker
+          value={parseDateValue(current)}
+          onChange={(date) => onChange(formatDateValue(date))}
+          minYear={1300}
+          maxYear={toJalali(new Date()).jy}
+        />
+      </div>
     );
   }
 
@@ -360,10 +429,15 @@ function FieldInput({
       <Input
         dir={ltr ? 'ltr' : undefined}
         value={typeof value === 'string' ? value : ''}
+        readOnly={locked}
+        disabled={locked}
+        aria-readonly={locked || undefined}
+        className={locked ? 'cursor-not-allowed bg-muted text-muted-foreground' : undefined}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={field.placeholder ?? (field.type === 'date' ? 'YYYY-MM-DD' : undefined)}
+        placeholder={field.placeholder}
         inputMode={field.type === 'number' ? 'numeric' : undefined}
       />
+      {locked ? <span className="text-xs text-muted-foreground">این شماره از حساب شما خوانده شده است.</span> : null}
     </label>
   );
 }
