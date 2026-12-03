@@ -36,6 +36,7 @@ import type {
   PlanInterval,
   PaypingStatus,
   PaypingSyncResult,
+  PaypingWipeResult,
   InvoiceDetail,
   InvoiceList,
   InvoiceStatus,
@@ -478,6 +479,11 @@ export const api = {
     return request<PaypingSyncResult>('/admin/payping/sync/boosts', {
       method: 'POST',
       body: JSON.stringify({}),
+    });
+  },
+  adminPaypingWipeProducts() {
+    return request<PaypingWipeResult>('/admin/payping/products', {
+      method: 'DELETE',
     });
   },
   listMyInvoices(params: { page?: number; pageSize?: number } = {}) {

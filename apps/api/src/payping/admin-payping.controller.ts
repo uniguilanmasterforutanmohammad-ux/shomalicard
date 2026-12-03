@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../common/decorators/roles.decorator';
 import { PayPingSyncService } from './payping-sync.service';
@@ -26,6 +26,12 @@ export class AdminPayPingController {
   @ApiOperation({ summary: 'Create or update the boost products in PayPing' })
   syncBoosts() {
     return this.sync.syncBoosts();
+  }
+
+  @Delete('products')
+  @ApiOperation({ summary: 'Delete every product in the PayPing account and reset local mappings' })
+  wipeProducts() {
+    return this.sync.wipeProducts();
   }
 
   @Post('sync/:planId')

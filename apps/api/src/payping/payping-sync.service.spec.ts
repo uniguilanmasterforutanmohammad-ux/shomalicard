@@ -33,6 +33,7 @@ function createService() {
       findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn(),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     adminSetting: {
       findUnique: vi.fn().mockResolvedValue({ value: boostSettings }),
@@ -41,12 +42,19 @@ function createService() {
       findUnique: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
       upsert: vi.fn().mockResolvedValue({}),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    inquiryService: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    $transaction: vi.fn().mockResolvedValue([]),
   };
   const payping = {
     configured: true,
     createProduct: vi.fn().mockResolvedValue({ code: 'pp-created' }),
     updateProduct: vi.fn().mockResolvedValue(undefined),
+    listProducts: vi.fn().mockResolvedValue([]),
+    deleteProduct: vi.fn().mockResolvedValue(undefined),
   };
   return {
     service: new PayPingSyncService(prisma as never, payping as never),
@@ -192,5 +200,45 @@ describe('PayPingSyncService', () => {
     payping.configured = false;
 
     await expect(service.syncAll()).rejects.toBeInstanceOf(BadGatewayException);
+  });
+
+  it('deletes every PayPing product and clears local mappings', async () => {
+    const { service, prisma, payping } = createService();
+    payping.listProducts.mockResolvedValue([
+      { code: 'p1', title: 'اکو — یک‌ماهه', amount: 99_000 },
+      { code: 'p2', title: 'صدر جایگاه — روزانه', amount: 29_000 },
+    ]);
+
+    const result = await service.wipeProducts();
+
+    expect(payping.deleteProduct).toHaveBeenCalledWith('p1');
+    expect(payping.deleteProduct).toHaveBeenCalledWith('p2');
+    expect(result).toMatchObject({ deleted: 2, failed: 0 });
+    expect(prisma.payPingProduct.deleteMany).toHaveBeenCalled();
+    expect(prisma.plan.updateMany).toHaveBeenCalledWith({
+      data: { paypingProductCode: null, paypingSyncedAt: null },
+    });
+    expect(prisma.inquiryService.updateMany).toHaveBeenCalledWith({
+      data: { productCode: null, syncedAt: null },
+    });
+  });
+
+  it('reports per-product failures without aborting the wipe', async () => {
+    const { service, payping } = createService();
+    payping.listProducts.mockResolvedValue([
+      { code: 'p1', title: 'اکو — یک‌ماهه', amount: 99_000 },
+      { code: 'p2', title: 'صدر جایگاه — روزانه', amount: 29_000 },
+    ]);
+    payping.deleteProduct.mockImplementation((code: string) =>
+      code === 'p2' ? Promise.reject(new Error('boom')) : Promise.resolve(),
+    );
+
+    const result = await service.wipeProducts();
+
+    expect(result).toMatchObject({ deleted: 1, failed: 1 });
+    expect(result.items.find((item) => item.code === 'p2')).toMatchObject({
+      ok: false,
+      message: 'boom',
+    });
   });
 });

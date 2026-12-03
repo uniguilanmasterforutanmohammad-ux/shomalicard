@@ -57,6 +57,20 @@ export interface PayPingSyncResult {
   items: PayPingSyncItem[];
 }
 
+export interface PayPingWipeItem {
+  code: string;
+  title: string;
+  ok: boolean;
+  message?: string;
+}
+
+export interface PayPingWipeResult {
+  configured: boolean;
+  deleted: number;
+  failed: number;
+  items: PayPingWipeItem[];
+}
+
 @Injectable()
 export class PayPingSyncService {
   constructor(
@@ -154,6 +168,53 @@ export class PayPingSyncService {
       items.push(await this.syncEntry(entry));
     }
     return summarize(items);
+  }
+
+  /**
+   * Deletes every product in the PayPing account and clears the local product
+   * mappings so the next sync creates fresh codes.
+   */
+  async wipeProducts(): Promise<PayPingWipeResult> {
+    this.assertConfigured();
+    const products: { code: string; title: string }[] = [];
+    const pageSize = 50;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await this.payping.listProducts({ offset, limit: pageSize });
+      const rows = Array.isArray(page) ? page : [];
+      products.push(...rows.map((row) => ({ code: row.code, title: row.title })));
+      if (rows.length < pageSize) break;
+    }
+
+    const items: PayPingWipeItem[] = [];
+    for (const product of products) {
+      try {
+        await this.payping.deleteProduct(product.code);
+        items.push({ ...product, ok: true });
+      } catch (error) {
+        items.push({
+          ...product,
+          ok: false,
+          message: error instanceof Error ? error.message : 'حذف محصول ناموفق بود.',
+        });
+      }
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.payPingProduct.deleteMany(),
+      this.prisma.plan.updateMany({
+        data: { paypingProductCode: null, paypingSyncedAt: null },
+      }),
+      this.prisma.inquiryService.updateMany({
+        data: { productCode: null, syncedAt: null },
+      }),
+    ]);
+
+    return {
+      configured: true,
+      deleted: items.filter((item) => item.ok).length,
+      failed: items.filter((item) => !item.ok).length,
+      items,
+    };
   }
 
   private planEntries(plans: Plan[]): PayPingCatalogEntry[] {

@@ -107,6 +107,10 @@ export class PayPingClient {
     return this.request<PayPingProduct>('GET', `/v1/product/${encodeURIComponent(code)}`);
   }
 
+  deleteProduct(code: string): Promise<void> {
+    return this.request<void>('DELETE', `/v1/product/${encodeURIComponent(code)}`);
+  }
+
   createPayment(input: PayPingPaymentInput): Promise<PayPingPayment> {
     return this.request<PayPingPayment>('POST', '/v3/pay', {
       amount: Math.round(input.amount),

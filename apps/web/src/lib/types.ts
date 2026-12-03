@@ -444,6 +444,20 @@ export interface PaypingSyncResult {
   items: PaypingSyncItem[];
 }
 
+export interface PaypingWipeItem {
+  code: string;
+  title: string;
+  ok: boolean;
+  message?: string;
+}
+
+export interface PaypingWipeResult {
+  configured: boolean;
+  deleted: number;
+  failed: number;
+  items: PaypingWipeItem[];
+}
+
 export type InvoiceStatus = 'ISSUED' | 'VOID';
 
 export interface InvoiceSummary {

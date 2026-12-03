@@ -14,6 +14,9 @@ export default function AdminBoostsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [wipeBusy, setWipeBusy] = useState(false);
+  const [confirmWipe, setConfirmWipe] = useState(false);
 
   useEffect(() => {
     if (session.status !== 'ready' || session.user.role !== 'ADMIN') return;
@@ -35,6 +38,43 @@ export default function AdminBoostsPage() {
       setError(messageOf(saveError));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function syncProducts() {
+    setSyncBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api.adminPaypingSyncBoosts();
+      setNotice(
+        `همگام‌سازی انجام شد — ایجاد: ${toFa(result.created)}، به‌روزرسانی: ${toFa(
+          result.updated,
+        )}، ردشده: ${toFa(result.skipped)}، ناموفق: ${toFa(result.failed)}.`,
+      );
+    } catch (syncError) {
+      setError(messageOf(syncError));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function wipeProducts() {
+    setWipeBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api.adminPaypingWipeProducts();
+      setConfirmWipe(false);
+      setNotice(
+        `محصولات پی‌پینگ پاک شد — حذف‌شده: ${toFa(result.deleted)}، ناموفق: ${toFa(
+          result.failed,
+        )}. برای ساخت دوباره، همگام‌سازی را اجرا کنید.`,
+      );
+    } catch (wipeError) {
+      setError(messageOf(wipeError));
+    } finally {
+      setWipeBusy(false);
     }
   }
 
@@ -127,6 +167,59 @@ export default function AdminBoostsPage() {
               {busy ? 'در حال ذخیره…' : 'ذخیره تنظیمات'}
             </button>
           </div>
+
+          <section className="card-surface space-y-3 p-5 lg:col-span-2">
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold">محصولات پی‌پینگ</h2>
+              <p className="text-sm text-muted-foreground">
+                محصولات افزایش بازدید را در پی‌پینگ بسازید یا به‌روزرسانی کنید. پاک‌کردن محصولات
+                تمام آیتم‌های مالی حساب پی‌پینگ را حذف و اتصال‌های محلی را بازنشانی می‌کند.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={syncProducts}
+                disabled={syncBusy || wipeBusy}
+                className="focus-ring rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+              >
+                {syncBusy ? 'در حال همگام‌سازی…' : 'همگام‌سازی با پی‌پینگ'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmWipe(true)}
+                disabled={syncBusy || wipeBusy}
+                className="focus-ring rounded-full border border-destructive/40 px-5 py-2 text-sm font-bold text-destructive transition hover:bg-destructive/10 disabled:opacity-60"
+              >
+                پاک‌کردن همه محصولات پی‌پینگ
+              </button>
+            </div>
+            {confirmWipe ? (
+              <div className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                <p className="font-bold text-destructive">
+                  همه محصولات حساب پی‌پینگ حذف می‌شوند. این عملیات قابل بازگشت نیست.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={wipeProducts}
+                    disabled={wipeBusy}
+                    className="focus-ring rounded-full bg-destructive px-4 py-2 text-sm font-bold text-white transition hover:bg-destructive/90 disabled:opacity-60"
+                  >
+                    {wipeBusy ? 'در حال حذف…' : 'بله، همه را پاک کن'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmWipe(false)}
+                    disabled={wipeBusy}
+                    className="focus-ring rounded-full border border-line-field px-4 py-2 text-sm font-bold transition hover:bg-muted disabled:opacity-60"
+                  >
+                    انصراف
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </section>
         </div>
       )}
     </div>
@@ -170,4 +263,8 @@ function Loading() {
 
 function messageOf(error: unknown): string {
   return error instanceof ApiError ? error.message : 'عملیات ناموفق بود.';
+}
+
+function toFa(value: number): string {
+  return value.toLocaleString('fa-IR');
 }
