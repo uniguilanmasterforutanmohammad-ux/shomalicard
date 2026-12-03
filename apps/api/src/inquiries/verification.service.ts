@@ -369,7 +369,7 @@ export class VerificationService {
 
     for (const service of services) {
       const payload = {
-        title: `استعلام ${service.title}`.slice(0, 100),
+        title: (service.title.startsWith('استعلام') ? service.title : `استعلام ${service.title}`).slice(0, 100),
         description: service.description,
         amount: service.priceToman,
         defineAmountByUser: false,
