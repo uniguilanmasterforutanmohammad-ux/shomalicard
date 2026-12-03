@@ -78,6 +78,12 @@ const cardNumber = field('cardNumber', 'شماره کارت', 'card');
 const iban = field('iban', 'شماره شبا', 'iban');
 const isCompany = field('isCompany', 'شخص حقوقی است؟', 'boolean');
 
+// Zohal expects snake_case payload keys.
+const zohalNationalCode = field('national_code', 'کد ملی', 'nationalId');
+const zohalBirthDate = field('birth_date', 'تاریخ تولد', 'date');
+const zohalCardNumber = field('card_number', 'شماره کارت', 'card');
+const zohalIban = field('IBAN', 'شماره شبا', 'iban');
+
 const inquiries = [
   // API.ir (s.api.ir)
   { provider: 'API_IR', code: 'Shahkar', title: 'استعلام شاهکار', fields: [nationalCode, mobile, isCompany] },
@@ -148,30 +154,28 @@ const inquiries = [
   { provider: 'API_IR', code: 'Wallpaper', title: 'تصویر پس‌زمینه', fields: [] },
 
   // Zohal
-  { provider: 'ZOHAL', code: '/api/authentication/shahkar-inquiry', title: 'استعلام شاهکار (زحل)', fields: [nationalCode, mobile] },
-  { provider: 'ZOHAL', code: '/api/authentication/id-inquiry', title: 'استعلام کد ملی (زحل)', fields: [nationalCode, birthDate] },
-  { provider: 'ZOHAL', code: '/api/authentication/company-inquiry', title: 'استعلام شرکت (زحل)', fields: [field('nationalId', 'شناسه ملی شرکت')] },
-  { provider: 'ZOHAL', code: '/api/authentication/company-inquiry-board-members', title: 'اعضای هیئت مدیره (زحل)', fields: [field('nationalId', 'شناسه ملی شرکت')] },
-  { provider: 'ZOHAL', code: '/api/authentication/match-iban-and-id-number', title: 'تطبیق شبا و کد ملی (زحل)', fields: [iban, nationalCode] },
-  { provider: 'ZOHAL', code: '/api/authentication/match-payment-card-number-and-id-number', title: 'تطبیق کارت و کد ملی (زحل)', fields: [cardNumber, nationalCode] },
-  { provider: 'ZOHAL', code: '/api/bank/card-inquiry', title: 'استعلام کارت بانکی (زحل)', fields: [cardNumber] },
-  { provider: 'ZOHAL', code: '/api/bank/iban-inquiry', title: 'استعلام شبا (زحل)', fields: [iban] },
-  { provider: 'ZOHAL', code: '/api/bank/match-iban-and-name', title: 'تطبیق شبا و نام (زحل)', fields: [iban, field('name', 'نام و نام خانوادگی')] },
-  { provider: 'ZOHAL', code: '/api/bank/match-name-and-payment-card', title: 'تطبیق نام و کارت (زحل)', fields: [cardNumber, field('name', 'نام و نام خانوادگی')] },
-  { provider: 'ZOHAL', code: '/api/bank/credit-inquiry', title: 'استعلام اعتبار (زحل)', fields: [nationalCode] },
-  { provider: 'ZOHAL', code: '/api/bank/convert-card-to-iban', title: 'تبدیل کارت به شبا (زحل)', fields: [cardNumber] },
-  { provider: 'ZOHAL', code: '/api/bank/convert-card-to-account-number', title: 'تبدیل کارت به حساب (زحل)', fields: [cardNumber] },
-  { provider: 'ZOHAL', code: '/api/bank/cheque-submitted-inquiry', title: 'استعلام چک ثبت‌شده (زحل)', fields: [nationalCode] },
-  { provider: 'ZOHAL', code: '/api/bank/bounced-cheque-inquiry', title: 'استعلام چک برگشتی (زحل)', fields: [nationalCode] },
-  { provider: 'ZOHAL', code: '/api/bank/check-sayad-inquiry', title: 'استعلام صیاد (زحل)', fields: [field('chequeId', 'شناسه چک')] },
-  { provider: 'ZOHAL', code: '/api/bank/sayad-transfers-chain-inquiry', title: 'زنجیره انتقال صیاد (زحل)', fields: [field('chequeId', 'شناسه چک')] },
-  { provider: 'ZOHAL', code: '/api/service/enamad-inquiry', title: 'استعلام اینماد (زحل)', fields: [field('domain', 'دامنه')] },
-  { provider: 'ZOHAL', code: '/api/service/postal-code-inquiry', title: 'استعلام کد پستی (زحل)', fields: [field('postalCode', 'کد پستی', 'number')] },
-  { provider: 'ZOHAL', code: '/api/service/postal-code-location', title: 'موقعیت کد پستی (زحل)', fields: [field('postalCode', 'کد پستی', 'number')] },
-  { provider: 'ZOHAL', code: '/api/service/bill-inquiry', title: 'استعلام قبض (زحل)', fields: [field('billId', 'شناسه قبض')] },
-  { provider: 'ZOHAL', code: '/api/service/vehicle-inquiry', title: 'استعلام خودرو (زحل)', fields: [nationalCode, field('plateNumber', 'شماره پلاک')] },
-  { provider: 'ZOHAL', code: '/api/service/voice-otp', title: 'OTP صوتی (زحل)', fields: [mobile] },
-  { provider: 'ZOHAL', code: '/api/service/convert-persian-name-to-english', title: 'تبدیل نام فارسی به انگلیسی (زحل)', fields: [field('name', 'نام و نام خانوادگی')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/shahkar', title: 'استعلام شاهکار (زحل)', fields: [zohalNationalCode, mobile] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/national_identity_inquiry', title: 'استعلام کد ملی (زحل)', fields: [zohalNationalCode, zohalBirthDate, field('gender', 'جنسیت', 'boolean', false)] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/company_inquiry', title: 'استعلام شرکت (زحل)', fields: [field('national_id', 'شناسه ملی شرکت')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/company_inquiry/board_members', title: 'اعضای هیئت مدیره (زحل)', fields: [field('national_id', 'شناسه ملی شرکت')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_iban_with_national_code', title: 'تطبیق شبا و کد ملی (زحل)', fields: [zohalNationalCode, zohalBirthDate, zohalIban] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_card_with_national_code', title: 'تطبیق کارت و کد ملی (زحل)', fields: [zohalNationalCode, zohalBirthDate, zohalCardNumber] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/card_inquiry', title: 'استعلام کارت بانکی (زحل)', fields: [zohalCardNumber] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/iban', title: 'استعلام شبا (زحل)', fields: [field('iban', 'شماره شبا', 'iban'), field('separated', 'نمایش تفکیک‌شده', 'boolean', false)] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_iban_with_name', title: 'تطبیق شبا و نام (زحل)', fields: [field('name', 'نام و نام خانوادگی'), zohalIban] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_card_with_name', title: 'تطبیق نام و کارت (زحل)', fields: [zohalCardNumber, field('name', 'نام و نام خانوادگی')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/card_to_iban', title: 'تبدیل کارت به شبا (زحل)', fields: [zohalCardNumber] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/card_to_account', title: 'تبدیل کارت به حساب (زحل)', fields: [zohalCardNumber] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_sayad_inquiry/submitted', title: 'استعلام چک ثبت‌شده (زحل)', fields: [field('sayad_id', 'شناسه صیادی'), zohalNationalCode] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/bounced_cheque', title: 'استعلام چک برگشتی (زحل)', fields: [zohalNationalCode, field('nationality_type', 'نوع شخصیت', 'number', false)] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_sayad_inquiry', title: 'استعلام صیاد (زحل)', fields: [field('sayad_id', 'شناسه صیادی')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/check_sayad_inquiry/chain', title: 'زنجیره انتقال صیاد (زحل)', fields: [field('sayad_id', 'شناسه صیادی'), field('cheque_type', 'نوع چک', 'text', false), zohalNationalCode] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/enamad_inquiry', title: 'استعلام اینماد (زحل)', fields: [field('website', 'دامنه')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/postal_code_inquiry', title: 'استعلام کد پستی (زحل)', fields: [field('postal_code', 'کد پستی')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/bill/electricity', title: 'استعلام قبض برق (زحل)', fields: [field('bill_id', 'شناسه قبض')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/vehicle_inquiry/total_violations', title: 'استعلام خودرو (زحل)', fields: [zohalNationalCode, mobile, field('region_code', 'کد منطقه'), field('plate_number', 'شماره پلاک')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/voice_otp', title: 'OTP صوتی (زحل)', fields: [mobile, field('code', 'کد تأیید')] },
+  { provider: 'ZOHAL', code: '/api/v0/services/inquiry/persian_to_finglish', title: 'تبدیل نام فارسی به انگلیسی (زحل)', fields: [field('persian_text', 'نام فارسی')] },
 ];
 
 const verificationDefaults = [

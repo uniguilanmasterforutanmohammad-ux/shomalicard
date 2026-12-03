@@ -119,6 +119,7 @@ export function VerificationFlow({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const accountPhone = session.status === 'ready' ? session.user.phone : null;
   const fields = useMemo(() => mergeFields(request.steps), [request.steps]);
@@ -169,6 +170,23 @@ export function VerificationFlow({
       setError(err instanceof ApiError ? err.message : 'ایجاد پرداخت ناموفق بود.');
     } finally {
       setCheckingOut(false);
+    }
+  }
+
+  async function retry() {
+    setRetrying(true);
+    setError(null);
+    try {
+      const result = await api.retryVerification(request.id);
+      if ('applied' in result && result.applied) {
+        await refresh();
+      } else if ('gatewayUrl' in result) {
+        window.location.href = result.gatewayUrl;
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'تلاش مجدد ناموفق بود.');
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -292,6 +310,21 @@ export function VerificationFlow({
       {request.status === 'COMPLETED' || request.status === 'FAILED' ? (
         <Card className="space-y-4 p-5">
           <h2 className="font-bold">نتیجه استعلام‌ها</h2>
+          {request.retry ? (
+            <div className="space-y-2 rounded-control border border-warning/30 bg-warning/5 p-3 text-sm">
+              <p>
+                {request.retry.kind === 'FREE'
+                  ? 'استعلام به دلیل خطای سرویس انجام نشد؛ تلاش مجدد بدون هزینه است.'
+                  : 'اطلاعات وارد شده با سوابق مطابقت نداشت؛ برای تلاش مجدد باید هزینه استعلام پرداخت شود.'}
+              </p>
+              <Button onClick={retry} disabled={retrying}>
+                {retrying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                {request.retry.kind === 'FREE'
+                  ? 'استعلام مجدد (بدون هزینه)'
+                  : `پرداخت مجدد و استعلام (${request.retry.amountToman.toLocaleString('fa-IR')} تومان)`}
+              </Button>
+            </div>
+          ) : null}
           <ol className="space-y-3">
             {request.steps.map((step) => {
               const meta = STEP_META[step.status] ?? STEP_META.PENDING;
@@ -311,7 +344,14 @@ export function VerificationFlow({
                     </span>
                   </div>
                   {step.error ? (
-                    <p className="mt-2 text-xs text-destructive">{step.error}</p>
+                    <p className="mt-2 text-xs text-destructive">
+                      {step.failureKind === 'TECHNICAL'
+                        ? 'خطای سرویس: '
+                        : step.failureKind === 'REJECTED'
+                          ? 'داده نامعتبر: '
+                          : ''}
+                      {step.error}
+                    </p>
                   ) : null}
                   {step.result ? (
                     <details className="mt-2">

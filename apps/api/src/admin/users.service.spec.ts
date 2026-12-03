@@ -31,6 +31,8 @@ function createService() {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     notification: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
+    verificationRequest: { findMany: vi.fn().mockResolvedValue([]) },
+    inquiryResult: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
   };
   const notifications = { notify: vi.fn(), notifyAdmins: vi.fn() };

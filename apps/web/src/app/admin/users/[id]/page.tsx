@@ -90,6 +90,28 @@ const USAGE_LABELS: Record<string, string> = {
   EMAIL_OTP: 'کد ایمیلی',
 };
 
+const VERIFICATION_TYPE_LABELS = {
+  WHITE_TICK: 'تیک سفید',
+  BLUE_TICK: 'تیک آبی',
+} as const;
+
+const VERIFICATION_STATUS_LABELS = {
+  DRAFT: 'در حال تکمیل',
+  AWAITING_PAYMENT: 'در انتظار پرداخت',
+  PAID: 'پرداخت‌شده',
+  PROCESSING: 'در حال استعلام',
+  COMPLETED: 'تکمیل‌شده',
+  FAILED: 'ناموفق',
+} as const;
+
+const VERIFICATION_STEP_STATUS_LABELS = {
+  PENDING: 'در انتظار',
+  PROCESSING: 'در حال انجام',
+  COMPLETED: 'موفق',
+  FAILED: 'ناموفق',
+  SKIPPED: 'ردشده',
+} as const;
+
 export default function AdminUserDetailPage() {
   const params = useParams();
   const id = typeof params.id === 'string' ? params.id : '';
@@ -292,6 +314,11 @@ export default function AdminUserDetailPage() {
               value={faNumber(data.stats.sessions)}
               hint={`${faNumber(data.stats.usageRecords)} رکورد مصرف`}
             />
+            <Stat
+              label="درخواست‌های احراز هویت"
+              value={faNumber(data.stats.verificationRequests)}
+              hint={`${faNumber(data.stats.inquiryResults)} نتیجه استعلام`}
+            />
           </div>
 
           <Section icon={<BriefcaseBusiness className="size-4" aria-hidden />} title="کسب‌وکارها">
@@ -366,6 +393,110 @@ export default function AdminUserDetailPage() {
                   </li>
                 ))}
               </ul>
+            )}
+          </Section>
+
+          <Section
+            icon={<ShieldCheck className="size-4" aria-hidden />}
+            title="احراز هویت و استعلام‌ها"
+          >
+            {data.verificationRequests.length === 0 && data.inquiryResults.length === 0 ? (
+              <EmptyState icon={ShieldCheck} title="درخواست احراز هویتی ثبت نشده است." />
+            ) : (
+              <div className="space-y-4">
+                {data.verificationRequests.map((request) => (
+                  <div key={request.id} className="rounded-control border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">
+                          {VERIFICATION_TYPE_LABELS[request.type]}
+                        </span>
+                        <Badge
+                          className={`rounded-full px-2 py-0.5 ${
+                            request.status === 'COMPLETED'
+                              ? 'bg-success/10 text-success'
+                              : request.status === 'FAILED'
+                                ? 'bg-destructive/10 text-destructive'
+                                : 'bg-secondary'
+                          }`}
+                        >
+                          {VERIFICATION_STATUS_LABELS[request.status]}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(request.createdAt).toLocaleDateString('fa-IR')}
+                        </span>
+                      </div>
+                      <Link
+                        href={`/admin/users/${data.user.id}`}
+                        className="text-xs text-muted-foreground"
+                        dir="ltr"
+                      >
+                        {request.id.slice(0, 8)}
+                      </Link>
+                    </div>
+                    <ul className="mt-2 space-y-1 text-xs">
+                      {request.steps.map((step) => (
+                        <li
+                          key={step.id}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span>
+                            {step.inquiryService.title}{' '}
+                            <span className="text-muted-foreground">
+                              ({step.inquiryService.provider === 'API_IR' ? 'API.ir' : 'زحل'})
+                            </span>
+                          </span>
+                          <span
+                            className={
+                              step.status === 'COMPLETED'
+                                ? 'text-success'
+                                : step.status === 'FAILED'
+                                  ? 'text-destructive'
+                                  : 'text-muted-foreground'
+                            }
+                          >
+                            {VERIFICATION_STEP_STATUS_LABELS[step.status]}
+                            {step.failureKind === 'REJECTED'
+                              ? ' — داده نامعتبر'
+                              : step.failureKind === 'TECHNICAL'
+                                ? ' — خطای سرویس'
+                                : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {request.steps.some((step) => step.error) ? (
+                      <p className="mt-2 text-xs text-destructive">
+                        {request.steps.find((step) => step.error)?.error}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+
+                {data.inquiryResults.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold">نتایج استعلام‌های ذخیره‌شده</p>
+                    <ul className="divide-y divide-border">
+                      {data.inquiryResults.map((result) => (
+                        <li key={result.id} className="py-2 text-xs first:pt-0 last:pb-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium">{result.inquiryService.title}</span>
+                            <span
+                              className={result.success ? 'text-success' : 'text-destructive'}
+                            >
+                              {result.success ? 'موفق' : 'ناموفق'}
+                            </span>
+                          </div>
+                          <p className="text-muted-foreground">
+                            {new Date(result.createdAt).toLocaleDateString('fa-IR')}
+                            {result.error ? ` · ${result.error}` : ''}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
             )}
           </Section>
 

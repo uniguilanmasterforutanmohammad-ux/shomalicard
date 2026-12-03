@@ -12,7 +12,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PayPingClient, isMissingProductError } from '../payping/payping.client';
-import { parseFields, validateInquiryInput } from './inquiry-fields';
+import {
+  fieldSemantic,
+  parseFields,
+  validateInquiryInput,
+  type InquiryField,
+} from './inquiry-fields';
 import { InquiryProviderClient } from './inquiry-provider.client';
 import type { UpdateInquiryServiceDto, UpdateVerificationConfigDto } from './dto/verification.dto';
 
@@ -166,30 +171,34 @@ export class VerificationService {
       fields: parseFields(step.inquiryService.fields),
     }));
 
-    const merged: Record<string, unknown> = { ...input };
-    if (user?.phone) {
-      for (const { fields } of stepFields) {
-        for (const field of fields) {
-          if (field.type === 'mobile') merged[field.key] = user.phone;
-        }
+    const values = new Map<string, unknown>();
+    for (const { fields } of stepFields) {
+      for (const field of fields) {
+        if (input[field.key] !== undefined) values.set(fieldSemantic(field), input[field.key]);
       }
     }
+    if (user?.phone) values.set('mobile', user.phone);
 
     const union: ReturnType<typeof parseFields> = [];
+    const unionInput: Record<string, unknown> = {};
     const seen = new Set<string>();
     for (const { fields } of stepFields) {
       for (const field of fields) {
-        if (seen.has(field.key)) continue;
-        seen.add(field.key);
+        const semantic = fieldSemantic(field);
+        if (seen.has(semantic)) continue;
+        seen.add(semantic);
         union.push(field);
+        const value = values.get(semantic);
+        if (value !== undefined) unionInput[field.key] = value;
       }
     }
-    validateInquiryInput(union, merged);
+    validateInquiryInput(union, unionInput);
 
     const updates = stepFields.map(({ step, fields }) => {
       const subset: Record<string, unknown> = {};
       for (const field of fields) {
-        if (merged[field.key] !== undefined) subset[field.key] = merged[field.key];
+        const value = values.get(fieldSemantic(field));
+        if (value !== undefined) subset[field.key] = value;
       }
       const clean = validateInquiryInput(fields, subset);
       return this.prisma.verificationRequestStep.update({
@@ -257,6 +266,43 @@ export class VerificationService {
     });
   }
 
+  /**
+   * Retries a failed request. Technical failures (provider down, 404, network)
+   * are retried for free; rejected data (mismatch) requires paying for the
+   * remaining steps again.
+   */
+  async retry(userId: string, requestId: string) {
+    const request = await this.requireOwned(userId, requestId);
+    if (request.status !== 'FAILED') {
+      throw new ConflictException({
+        code: 'VERIFICATION_NOT_RETRYABLE',
+        message: 'این درخواست قابل تلاش مجدد نیست.',
+      });
+    }
+    const pendingSteps = request.steps.filter((step) => step.status !== 'COMPLETED');
+    if (pendingSteps.length === 0) {
+      throw new ConflictException({
+        code: 'VERIFICATION_NOT_RETRYABLE',
+        message: 'همه مراحل این درخواست تکمیل شده‌اند.',
+      });
+    }
+    const needsPayment = pendingSteps.some((step) => step.failureKind === 'REJECTED');
+    const amountToman = pendingSteps.reduce((sum, step) => sum + step.priceToman, 0);
+
+    if (!needsPayment || amountToman <= 0) {
+      void this.processRequest(requestId);
+      return { applied: true as const };
+    }
+
+    return this.payments.checkoutVerification({
+      userId,
+      requestId,
+      amountToman,
+      returnPath: `/dashboard/verifications/${requestId}`,
+      description: `تلاش مجدد احراز هویت ${TYPE_LABELS[request.type]}`,
+    });
+  }
+
   async listMine(userId: string) {
     const rows = await this.prisma.verificationRequest.findMany({
       where: { userId },
@@ -307,14 +353,31 @@ export class VerificationService {
       data: { status: 'PROCESSING' },
     });
 
-    let successCount = 0;
+    // A retry resumes from the first unfinished step; completed steps stay as-is.
+    await this.prisma.verificationRequestStep.updateMany({
+      where: { requestId, status: { not: 'COMPLETED' } },
+      data: {
+        status: 'PENDING',
+        failureKind: null,
+        error: null,
+        result: Prisma.DbNull,
+        startedAt: null,
+        completedAt: null,
+      },
+    });
+
+    let allCompleted = true;
     for (const step of request.steps) {
+      if (step.status === 'COMPLETED') continue;
       await this.prisma.verificationRequestStep.update({
         where: { id: step.id },
         data: { status: 'PROCESSING', startedAt: new Date() },
       });
 
-      const input = (step.input ?? {}) as Record<string, unknown>;
+      const input = normalizeStoredInput(
+        parseFields(step.inquiryService.fields),
+        (step.input ?? {}) as Record<string, unknown>,
+      );
       let outcome;
       try {
         outcome = await this.provider.call(
@@ -331,17 +394,50 @@ export class VerificationService {
         };
       }
 
-      if (outcome.ok) successCount += 1;
       const resultJson =
         outcome.data === null || outcome.data === undefined
           ? Prisma.JsonNull
           : (outcome.data as Prisma.InputJsonValue);
 
+      if (outcome.ok) {
+        await this.prisma.$transaction([
+          this.prisma.verificationRequestStep.update({
+            where: { id: step.id },
+            data: {
+              status: 'COMPLETED',
+              failureKind: null,
+              result: resultJson,
+              error: null,
+              completedAt: new Date(),
+            },
+          }),
+          this.prisma.inquiryResult.create({
+            data: {
+              userId: request.userId,
+              inquiryServiceId: step.inquiryServiceId,
+              requestStepId: step.id,
+              provider: step.inquiryService.provider,
+              code: step.inquiryService.code,
+              input: input as Prisma.InputJsonValue,
+              result: resultJson,
+              success: true,
+              error: null,
+            },
+          }),
+        ]);
+        continue;
+      }
+
+      // First failure stops the chain: later inquiries only run after the
+      // previous one is confirmed.
+      allCompleted = false;
+      const failureKind = outcome.failureKind ?? 'TECHNICAL';
       await this.prisma.$transaction([
         this.prisma.verificationRequestStep.update({
           where: { id: step.id },
           data: {
-            status: outcome.ok ? 'COMPLETED' : 'FAILED',
+            status: 'FAILED',
+            failureKind,
             result: resultJson,
             error: outcome.error ?? null,
             completedAt: new Date(),
@@ -356,14 +452,15 @@ export class VerificationService {
             code: step.inquiryService.code,
             input: input as Prisma.InputJsonValue,
             result: resultJson,
-            success: outcome.ok,
+            success: false,
             error: outcome.error ?? null,
           },
         }),
       ]);
+      break;
     }
 
-    const status = successCount > 0 ? 'COMPLETED' : 'FAILED';
+    const status = allCompleted ? 'COMPLETED' : 'FAILED';
     await this.prisma.verificationRequest.update({
       where: { id: requestId },
       data: { status },
@@ -587,6 +684,7 @@ export class VerificationService {
       id: string;
       sortOrder: number;
       status: string;
+      failureKind: string | null;
       input: Prisma.JsonValue;
       result: Prisma.JsonValue;
       error: string | null;
@@ -596,18 +694,32 @@ export class VerificationService {
       inquiryService: InquiryService;
     }[];
   }) {
+    const pendingSteps = request.steps.filter((step) => step.status !== 'COMPLETED');
+    const needsPayment = pendingSteps.some((step) => step.failureKind === 'REJECTED');
+    const retry =
+      request.status === 'FAILED' && pendingSteps.length > 0
+        ? {
+            kind: needsPayment ? ('PAID' as const) : ('FREE' as const),
+            amountToman: needsPayment
+              ? pendingSteps.reduce((sum, step) => sum + step.priceToman, 0)
+              : 0,
+          }
+        : null;
+
     return {
       id: request.id,
       type: request.type,
       typeLabel: TYPE_LABELS[request.type],
       status: request.status,
       totalToman: request.totalToman,
+      retry,
       createdAt: request.createdAt,
       updatedAt: request.updatedAt,
       steps: request.steps.map((step) => ({
         id: step.id,
         sortOrder: step.sortOrder,
         status: step.status,
+        failureKind: step.failureKind,
         input: step.input,
         result: step.result,
         error: step.error,
@@ -618,4 +730,39 @@ export class VerificationService {
       })),
     };
   }
+}
+
+const LEGACY_KEYS: Record<string, string[]> = {
+  nationalId: ['nationalCode', 'national_code'],
+  date: ['birthDate', 'birth_date'],
+  card: ['cardNumber', 'card_number'],
+  iban: ['iban', 'IBAN'],
+  mobile: ['mobile'],
+  phone: ['phone', 'phoneNumber'],
+  email: ['email'],
+};
+
+/**
+ * Requests created before the provider-key fix stored camelCase inputs while
+ * the current field definitions use provider-specific keys. Map by type so a
+ * retry sends the right payload.
+ */
+function normalizeStoredInput(
+  fields: InquiryField[],
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const field of fields) {
+    let value = stored[field.key];
+    if (value === undefined) {
+      for (const key of LEGACY_KEYS[field.type] ?? []) {
+        if (stored[key] !== undefined) {
+          value = stored[key];
+          break;
+        }
+      }
+    }
+    if (value !== undefined) output[field.key] = value;
+  }
+  return output;
 }

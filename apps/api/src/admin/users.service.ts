@@ -127,6 +127,8 @@ export class UsersService {
             notifications: true,
             usageRecords: true,
             refreshSessions: true,
+            verificationRequests: true,
+            inquiryResults: true,
           },
         },
       },
@@ -154,6 +156,8 @@ export class UsersService {
       openTickets,
       unreadNotifications,
       activeBoosts,
+      verificationRequests,
+      inquiryResults,
     ] = await Promise.all([
       this.prisma.business.findMany({
         where: { ownerId: userId },
@@ -292,6 +296,48 @@ export class UsersService {
       this.prisma.businessBoost.count({
         where: { business: { ownerId: userId }, endsAt: { gt: now } },
       }),
+      this.prisma.verificationRequest.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          totalToman: true,
+          createdAt: true,
+          updatedAt: true,
+          steps: {
+            orderBy: { sortOrder: 'asc' },
+            select: {
+              id: true,
+              status: true,
+              failureKind: true,
+              error: true,
+              priceToman: true,
+              input: true,
+              result: true,
+              inquiryService: { select: { title: true, provider: true, code: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.inquiryResult.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          provider: true,
+          code: true,
+          input: true,
+          result: true,
+          success: true,
+          error: true,
+          createdAt: true,
+          inquiryService: { select: { title: true } },
+        },
+      }),
     ]);
 
     return {
@@ -312,6 +358,8 @@ export class UsersService {
         unreadNotifications,
         usageRecords: _count.usageRecords,
         sessions: _count.refreshSessions,
+        verificationRequests: _count.verificationRequests,
+        inquiryResults: _count.inquiryResults,
         lastLoginAt: sessions[0]?.createdAt ?? null,
       },
       businesses,
@@ -327,6 +375,8 @@ export class UsersService {
       })),
       sessions,
       notifications,
+      verificationRequests,
+      inquiryResults,
     };
   }
 

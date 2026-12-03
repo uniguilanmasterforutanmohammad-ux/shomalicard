@@ -7,6 +7,7 @@ export interface InquiryCallResult {
   data: unknown;
   error?: string;
   status: number;
+  failureKind?: 'TECHNICAL' | 'REJECTED';
 }
 
 @Injectable()
@@ -63,7 +64,7 @@ export class InquiryProviderClient {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'ارتباط با سرویس استعلام برقرار نشد.';
       this.logger.warn(`Inquiry request failed (${provider}/${code}): ${message}`);
-      return { ok: false, data: null, error: message, status: 0 };
+      return { ok: false, data: null, error: message, status: 0, failureKind: 'TECHNICAL' };
     }
 
     const text = await response.text();
@@ -80,12 +81,24 @@ export class InquiryProviderClient {
         data,
         error: this.extractError(data) ?? `سرویس استعلام خطا داد (${response.status}).`,
         status: response.status,
+        failureKind: isRejectedStatus(response.status) ? 'REJECTED' : 'TECHNICAL',
       };
     }
 
     const businessError = this.extractBusinessError(data);
     if (businessError) {
-      return { ok: false, data, error: businessError, status: response.status };
+      return {
+        ok: false,
+        data,
+        error: businessError,
+        status: response.status,
+        failureKind: 'REJECTED',
+      };
+    }
+
+    const negative = this.extractNegativeResult(data);
+    if (negative) {
+      return { ok: false, data, error: negative, status: response.status, failureKind: 'REJECTED' };
     }
 
     return { ok: true, data, status: response.status };
@@ -121,4 +134,39 @@ export class InquiryProviderClient {
     }
     return null;
   }
+
+  /**
+   * Providers answer 200 even when the submitted identity does not match.
+   * Zohal uses `response_body.data.matched`, API.ir uses `data: false`.
+   */
+  private extractNegativeResult(data: unknown): string | null {
+    if (!data || typeof data !== 'object') return null;
+    const record = data as Record<string, unknown>;
+    const body =
+      record.response_body && typeof record.response_body === 'object'
+        ? (record.response_body as Record<string, unknown>)
+        : null;
+    const payload =
+      body?.data && typeof body.data === 'object'
+        ? (body.data as Record<string, unknown>)
+        : record.data && typeof record.data === 'object'
+          ? (record.data as Record<string, unknown>)
+          : null;
+    if (payload?.matched === false) {
+      return 'اطلاعات وارد شده با سوابق مطابقت ندارد.';
+    }
+    if (record.success === true && record.data === false) {
+      return 'اطلاعات وارد شده با سوابق مطابقت ندارد.';
+    }
+    return null;
+  }
+}
+
+/**
+ * 400/422 mean the provider understood the request but rejected the submitted
+ * data (mismatch or invalid values). Anything else (404, 401, 5xx, network) is
+ * a technical failure and must not be charged again.
+ */
+function isRejectedStatus(status: number): boolean {
+  return status === 400 || status === 422;
 }

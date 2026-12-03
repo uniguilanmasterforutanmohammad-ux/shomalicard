@@ -74,4 +74,11 @@ export class VerificationController {
   checkout(@CurrentUser('id') userId: string, @Param('id') id: string) {
     return this.verifications.checkout(userId, id);
   }
+
+  @ApiBearerAuth()
+  @Post(':id/retry')
+  @ApiOperation({ summary: 'Retry a failed verification (free for technical errors)' })
+  retry(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.verifications.retry(userId, id);
+  }
 }

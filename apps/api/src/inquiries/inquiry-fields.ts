@@ -28,6 +28,32 @@ export interface InquiryField {
   options?: InquiryFieldOption[];
 }
 
+/**
+ * Semantic identity of a field, used to merge forms across providers that use
+ * different keys for the same value (nationalCode vs national_code, IBAN vs
+ * iban). Free-form fields fall back to their key.
+ */
+export function fieldSemantic(field: InquiryField): string {
+  switch (field.type) {
+    case 'nationalId':
+      return 'nationalId';
+    case 'mobile':
+      return 'mobile';
+    case 'phone':
+      return 'phone';
+    case 'date':
+      return 'date';
+    case 'card':
+      return 'card';
+    case 'iban':
+      return 'iban';
+    case 'email':
+      return 'email';
+    default:
+      return `key:${field.key}`;
+  }
+}
+
 const DIGIT_MAP: Record<string, string> = {
   '۰': '0',
   '۱': '1',

@@ -690,6 +690,12 @@ export const api = {
       body: JSON.stringify({}),
     });
   },
+  retryVerification(id: string) {
+    return request<CheckoutResult>(`/verifications/${id}/retry`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
   adminInquiryServices() {
     return request<AdminInquiryService[]>('/admin/inquiries/services');
   },

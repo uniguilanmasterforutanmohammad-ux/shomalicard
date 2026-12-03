@@ -634,6 +634,8 @@ export interface AdminUserDetail {
     unreadNotifications: number;
     usageRecords: number;
     sessions: number;
+    verificationRequests: number;
+    inquiryResults: number;
     lastLoginAt: string | null;
   };
   businesses: {
@@ -719,6 +721,35 @@ export interface AdminUserDetail {
     title: string;
     readAt: string | null;
     createdAt: string;
+  }[];
+  verificationRequests: {
+    id: string;
+    type: VerificationType;
+    status: VerificationStatus;
+    totalToman: number;
+    createdAt: string;
+    updatedAt: string;
+    steps: {
+      id: string;
+      status: VerificationStepStatus;
+      failureKind: 'TECHNICAL' | 'REJECTED' | null;
+      error: string | null;
+      priceToman: number;
+      input: Record<string, unknown> | null;
+      result: unknown;
+      inquiryService: { title: string; provider: InquiryProvider; code: string };
+    }[];
+  }[];
+  inquiryResults: {
+    id: string;
+    provider: InquiryProvider;
+    code: string;
+    input: Record<string, unknown>;
+    result: unknown;
+    success: boolean;
+    error: string | null;
+    createdAt: string;
+    inquiryService: { title: string };
   }[];
 }
 
@@ -1069,6 +1100,7 @@ export interface VerificationStep {
   id: string;
   sortOrder: number;
   status: VerificationStepStatus;
+  failureKind: 'TECHNICAL' | 'REJECTED' | null;
   input: Record<string, unknown> | null;
   result: unknown;
   error: string | null;
@@ -1084,6 +1116,7 @@ export interface VerificationRequest {
   typeLabel: string;
   status: VerificationStatus;
   totalToman: number;
+  retry: { kind: 'FREE' | 'PAID'; amountToman: number } | null;
   createdAt: string;
   updatedAt: string;
   steps: VerificationStep[];
