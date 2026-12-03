@@ -67,6 +67,7 @@ enum PaymentPurpose {
   PLAN_UPGRADE
   PLAN_RENEW
   BOOST
+  VERIFICATION
 }
 
 enum PaymentStatus {
@@ -153,6 +154,11 @@ enum ChatSenderRole {
   SYSTEM
 }
 
+enum ChatConversationStatus {
+  OPEN
+  CLOSED
+}
+
 model User {
   id              String    @id @default(uuid()) @db.Uuid
   phone           String?   @unique
@@ -179,6 +185,8 @@ model User {
   chatMessages     ChatMessage[]
   payments         Payment[]
   invoices         Invoice[]
+  verificationRequests VerificationRequest[]
+  inquiryResults       InquiryResult[]
 
   @@index([createdAt])
 }
@@ -278,7 +286,12 @@ model BusinessCard {
   phone       String?
   whatsapp    String?
   website     String?
+  email       String?
   address     String?
+  bankName        String?
+  bankCardNumber  String?
+  bankCardHolder  String?
+  bankSheba       String?
   socialLinks Json?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -390,6 +403,7 @@ model Payment {
   boostBusinessId String?        @db.Uuid
   boostType       BoostType?
   boostDays       Int?
+  verificationRequestId String?  @unique @db.Uuid
   failureReason   String?
   paidAt          DateTime?
   createdAt       DateTime       @default(now())
@@ -398,6 +412,7 @@ model Payment {
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan    Plan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
   invoice Invoice?
+  verificationRequest VerificationRequest? @relation(fields: [verificationRequestId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
   @@index([purpose, status])
@@ -606,6 +621,9 @@ model ChatConversation {
   lastMessagePreview String?
   userLastReadAt     DateTime?
   adminLastReadAt    DateTime?
+  status             ChatConversationStatus @default(OPEN)
+  closedAt           DateTime?
+  closedById         String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -627,4 +645,137 @@ model ChatMessage {
   sender       User?            @relation(fields: [senderId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt])
+}
+
+enum InquiryProvider {
+  API_IR
+  ZOHAL
+}
+
+enum VerificationType {
+  WHITE_TICK
+  BLUE_TICK
+}
+
+enum VerificationStatus {
+  DRAFT
+  AWAITING_PAYMENT
+  PAID
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum VerificationStepStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+model InquiryService {
+  id          String          @id @default(uuid()) @db.Uuid
+  provider    InquiryProvider
+  code        String
+  title       String
+  description String?
+  fields      Json            @default("[]")
+  priceToman  Int             @default(0)
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  productCode String?
+  syncedAt    DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  configSteps  VerificationConfigStep[]
+  requestSteps VerificationRequestStep[]
+  results      InquiryResult[]
+
+  @@unique([provider, code])
+  @@index([isActive, sortOrder])
+}
+
+model VerificationConfig {
+  id          String           @id @default(uuid()) @db.Uuid
+  type        VerificationType @unique
+  title       String
+  description String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  steps VerificationConfigStep[]
+}
+
+model VerificationConfigStep {
+  id               String   @id @default(uuid()) @db.Uuid
+  configId         String   @db.Uuid
+  inquiryServiceId String   @db.Uuid
+  sortOrder        Int      @default(0)
+
+  config         VerificationConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  inquiryService InquiryService     @relation(fields: [inquiryServiceId], references: [id], onDelete: Cascade)
+
+  @@unique([configId, inquiryServiceId])
+  @@index([configId, sortOrder])
+}
+
+model VerificationRequest {
+  id        String             @id @default(uuid()) @db.Uuid
+  userId    String             @db.Uuid
+  type      VerificationType
+  status    VerificationStatus @default(DRAFT)
+  totalToman Int               @default(0)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  user    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment Payment?
+  steps   VerificationRequestStep[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model VerificationRequestStep {
+  id               String                 @id @default(uuid()) @db.Uuid
+  requestId        String                 @db.Uuid
+  inquiryServiceId String                 @db.Uuid
+  sortOrder        Int                    @default(0)
+  status           VerificationStepStatus @default(PENDING)
+  input            Json?
+  result           Json?
+  error            String?
+  priceToman       Int                    @default(0)
+  startedAt        DateTime?
+  completedAt      DateTime?
+
+  request        VerificationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  inquiryService InquiryService      @relation(fields: [inquiryServiceId], references: [id], onDelete: Restrict)
+  resultRecord   InquiryResult?
+
+  @@unique([requestId, sortOrder])
+  @@index([requestId])
+}
+
+model InquiryResult {
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @db.Uuid
+  inquiryServiceId String        @db.Uuid
+  requestStepId  String?         @unique @db.Uuid
+  provider       InquiryProvider
+  code           String
+  input          Json
+  result         Json?
+  success        Boolean         @default(false)
+  error          String?
+  createdAt      DateTime        @default(now())
+
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inquiryService InquiryService          @relation(fields: [inquiryServiceId], references: [id], onDelete: Restrict)
+  requestStep    VerificationRequestStep? @relation(fields: [requestStepId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
 }

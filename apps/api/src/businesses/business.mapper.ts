@@ -40,7 +40,12 @@ export interface BusinessDetail {
     phone: string | null;
     whatsapp: string | null;
     website: string | null;
+    email: string | null;
     address: string | null;
+    bankName: string | null;
+    bankCardNumber: string | null;
+    bankCardHolder: string | null;
+    bankSheba: string | null;
     socialLinks: LinkInputDto[];
     isActive: boolean;
   } | null;
@@ -112,7 +117,12 @@ export function toBusinessDetail(
           phone: business.card.phone,
           whatsapp: business.card.whatsapp,
           website: business.card.website,
+          email: business.card.email,
           address: business.card.address,
+          bankName: business.card.bankName,
+          bankCardNumber: business.card.bankCardNumber,
+          bankCardHolder: business.card.bankCardHolder,
+          bankSheba: business.card.bankSheba,
           socialLinks: asLinks(business.card.socialLinks),
           isActive: business.card.isActive,
         }

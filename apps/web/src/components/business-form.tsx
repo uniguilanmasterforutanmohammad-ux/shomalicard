@@ -5,6 +5,8 @@ import { ApiError } from '@/lib/api';
 import { linkTypeMeta } from '@/lib/link-types';
 import type { BusinessDetail, BusinessInput, DirectoryFilters, SocialLink } from '@/lib/types';
 import { SocialLinkPicker } from './social-link-picker';
+import { BANK_CARD_STYLES } from './ui/card-to-card';
+import { Alert } from './ui/alert';
 
 interface FormState {
   name: string;
@@ -18,8 +20,12 @@ interface FormState {
   phone: string;
   whatsapp: string;
   website: string;
+  email: string;
   address: string;
-  socialLinks: SocialLink[];
+  bankName: string;
+  bankCardNumber: string;
+  bankCardHolder: string;
+  bankSheba: string;
   bioTitle: string;
   bio: string;
   links: SocialLink[];
@@ -54,8 +60,12 @@ function toFormState(initial?: BusinessDetail | null): FormState {
     phone: initial?.card?.phone ?? '',
     whatsapp: initial?.card?.whatsapp ?? '',
     website: initial?.card?.website ?? '',
+    email: initial?.card?.email ?? '',
     address: initial?.card?.address ?? '',
-    socialLinks: initial?.card?.socialLinks ?? [],
+    bankName: initial?.card?.bankName ?? '',
+    bankCardNumber: initial?.card?.bankCardNumber ?? '',
+    bankCardHolder: initial?.card?.bankCardHolder ?? '',
+    bankSheba: initial?.card?.bankSheba ?? '',
     bioTitle: initial?.bioLink?.title ?? '',
     bio: initial?.bioLink?.bio ?? '',
     links: initial?.bioLink?.links ?? [],
@@ -98,32 +108,23 @@ export function BusinessForm({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function updateLink(
-    key: 'socialLinks' | 'links',
-    index: number,
-    field: keyof SocialLink,
-    value: string,
-  ) {
+  function updateLink(index: number, field: keyof SocialLink, value: string) {
     setForm((current) => ({
       ...current,
-      [key]: current[key].map((link, linkIndex) =>
+      links: current.links.map((link, linkIndex) =>
         linkIndex === index ? { ...link, [field]: value } : link,
       ),
     }));
   }
 
-  function addLink(key: 'socialLinks' | 'links') {
-    setForm((current) => ({ ...current, [key]: [...current[key], emptyLink()] }));
+  function addLink(link: SocialLink = emptyLink()) {
+    setForm((current) => ({ ...current, links: [...current.links, link] }));
   }
 
-  function addSocialLink(link: SocialLink) {
-    setForm((current) => ({ ...current, socialLinks: [...current.socialLinks, link] }));
-  }
-
-  function removeLink(key: 'socialLinks' | 'links', index: number) {
+  function removeLink(index: number) {
     setForm((current) => ({
       ...current,
-      [key]: current[key].filter((_, linkIndex) => linkIndex !== index),
+      links: current.links.filter((_, linkIndex) => linkIndex !== index),
     }));
   }
 
@@ -145,8 +146,12 @@ export function BusinessForm({
         phone: nullable(form.phone),
         whatsapp: nullable(form.whatsapp),
         website: nullable(form.website),
+        email: nullable(form.email),
         address: nullable(form.address),
-        socialLinks: cleanLinks(form.socialLinks),
+        bankName: nullable(form.bankName),
+        bankCardNumber: nullable(form.bankCardNumber),
+        bankCardHolder: nullable(form.bankCardHolder),
+        bankSheba: nullable(form.bankSheba),
         isActive: true,
       },
       bioLink: {
@@ -294,6 +299,17 @@ export function BusinessForm({
               placeholder="https://example.com"
             />
           </Field>
+          <Field label="ایمیل">
+            <input
+              dir="ltr"
+              type="email"
+              maxLength={200}
+              value={form.email}
+              onChange={(event) => set('email', event.target.value)}
+              className={inputClass}
+              placeholder="hello@example.com"
+            />
+          </Field>
         </div>
         <Field label="نشانی">
           <input
@@ -313,13 +329,59 @@ export function BusinessForm({
             className={inputClass}
           />
         </Field>
-        <SocialLinkPicker
-          links={form.socialLinks}
-          allowedTypes={allowedLinkTypes}
-          onChange={(index, field, value) => updateLink('socialLinks', index, field, value)}
-          onAdd={addSocialLink}
-          onRemove={(index) => removeLink('socialLinks', index)}
-        />
+      </section>
+
+      <section className="card-surface space-y-4 p-5">
+        <SectionTitle title="کارت به کارت" note="شماره کارت برای پرداخت به کسب‌وکار" />
+        <Alert variant="info" title="اطلاعات پرداخت">
+          این اطلاعات در صفحه عمومی کسب‌وکار به‌صورت کارت بانکی نمایش داده می‌شود.
+        </Alert>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="نام بانک">
+            <select
+              value={form.bankName}
+              onChange={(event) => set('bankName', event.target.value)}
+              className={inputClass}
+            >
+              <option value="">انتخاب بانک</option>
+              {Object.keys(BANK_CARD_STYLES).map((bank) => (
+                <option key={bank} value={bank}>
+                  {bank}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="شماره کارت">
+            <input
+              dir="ltr"
+              inputMode="numeric"
+              maxLength={30}
+              value={form.bankCardNumber}
+              onChange={(event) => set('bankCardNumber', event.target.value)}
+              className={inputClass}
+              placeholder="6104 3312 3456 7890"
+            />
+          </Field>
+          <Field label="نام صاحب کارت">
+            <input
+              maxLength={120}
+              value={form.bankCardHolder}
+              onChange={(event) => set('bankCardHolder', event.target.value)}
+              className={inputClass}
+              placeholder="علی رضایی"
+            />
+          </Field>
+          <Field label="شبا" hint="اختیاری">
+            <input
+              dir="ltr"
+              maxLength={40}
+              value={form.bankSheba}
+              onChange={(event) => set('bankSheba', event.target.value)}
+              className={inputClass}
+              placeholder="IR..."
+            />
+          </Field>
+        </div>
       </section>
 
       <section className="card-surface space-y-4 p-5">
@@ -343,12 +405,12 @@ export function BusinessForm({
             />
           </Field>
         </div>
-        <LinkEditor
-          title="لینک‌های بیولینک"
+        <SocialLinkPicker
           links={form.links}
-          onChange={(index, field, value) => updateLink('links', index, field, value)}
-          onAdd={() => addLink('links')}
-          onRemove={(index) => removeLink('links', index)}
+          allowedTypes={allowedLinkTypes}
+          onChange={updateLink}
+          onAdd={addLink}
+          onRemove={removeLink}
         />
       </section>
 
@@ -470,62 +532,3 @@ function Toggle({
   );
 }
 
-function LinkEditor({
-  title,
-  links,
-  onChange,
-  onAdd,
-  onRemove,
-}: {
-  title: string;
-  links: SocialLink[];
-  onChange: (index: number, field: keyof SocialLink, value: string) => void;
-  onAdd: () => void;
-  onRemove: (index: number) => void;
-}) {
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold">{title}</span>
-        <button
-          type="button"
-          onClick={onAdd}
-          className="focus-ring rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition hover:border-brand/40 hover:text-foreground"
-        >
-          + افزودن
-        </button>
-      </div>
-      {links.length === 0 ? (
-        <p className="text-xs text-muted-foreground">هنوز لینکی اضافه نشده است.</p>
-      ) : (
-        <div className="space-y-2">
-          {links.map((link, index) => (
-            <div key={index} className="flex flex-col gap-2 sm:flex-row">
-              <input
-                value={link.label}
-                onChange={(event) => onChange(index, 'label', event.target.value)}
-                className={inputClass}
-                placeholder="عنوان"
-              />
-              <input
-                dir="ltr"
-                value={link.url}
-                onChange={(event) => onChange(index, 'url', event.target.value)}
-                className={inputClass}
-                placeholder="https://…"
-              />
-              <button
-                type="button"
-                onClick={() => onRemove(index)}
-                className="focus-ring shrink-0 rounded-xl border border-border px-3 text-sm text-muted-foreground transition hover:border-destructive/40 hover:text-destructive"
-                aria-label="حذف لینک"
-              >
-                حذف
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}

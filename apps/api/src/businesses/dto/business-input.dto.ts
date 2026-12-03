@@ -64,11 +64,41 @@ export class BusinessCardInputDto {
   @MaxLength(300)
   website?: string | null;
 
+  @ApiPropertyOptional({ example: 'hello@example.com' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  email?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(500)
   address?: string | null;
+
+  @ApiPropertyOptional({ example: 'ملت' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  bankName?: string | null;
+
+  @ApiPropertyOptional({ example: '6104331234567890' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  bankCardNumber?: string | null;
+
+  @ApiPropertyOptional({ example: 'علی رضایی' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankCardHolder?: string | null;
+
+  @ApiPropertyOptional({ example: 'IR062960000000100324200001' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  bankSheba?: string | null;
 
   @ApiPropertyOptional({ type: [LinkInputDto] })
   @IsOptional()

@@ -125,6 +125,10 @@ export class BusinessesService {
       const types = linkTypesOf(dto.card.socialLinks);
       await this.entitlements.assertLinkTypesAllowedForNewBusiness(types);
     }
+    if (dto.bioLink?.links !== undefined) {
+      const types = linkTypesOf(dto.bioLink.links);
+      await this.entitlements.assertLinkTypesAllowedForNewBusiness(types);
+    }
     const [cityId, categoryId] = await Promise.all([
       this.resolveCity(dto.citySlug),
       this.resolveCategory(dto.categorySlug),
@@ -154,6 +158,9 @@ export class BusinessesService {
     const existing = await this.findOwned(userId, id);
     if (dto.card?.socialLinks !== undefined) {
       await this.assertLinkTypes(id, dto.card.socialLinks);
+    }
+    if (dto.bioLink?.links !== undefined) {
+      await this.assertLinkTypes(id, dto.bioLink.links);
     }
 
     const data: Prisma.BusinessUpdateInput = {};
@@ -190,11 +197,26 @@ export class BusinessesService {
       };
     }
 
+    const requiresReview = existing.status === 'PUBLISHED' || existing.status === 'REJECTED';
+    if (requiresReview) {
+      data.status = 'PENDING_REVIEW';
+      data.reviewNote = null;
+      data.reviewedAt = null;
+    }
+
     const business = await this.prisma.business.update({
       where: { id },
       data,
       include: businessDetailInclude,
     });
+    if (requiresReview) {
+      await this.notifications.notifyAdmins({
+        type: 'BUSINESS_SUBMITTED',
+        title: 'ویرایش کسب‌وکار در انتظار تأیید',
+        body: business.name,
+        link: `/admin/businesses/${id}`,
+      });
+    }
     return this.withEntitlements(toBusinessDetail(business, (key) => this.mediaUrl(key)));
   }
 
@@ -292,12 +314,25 @@ export class BusinessesService {
                   phone: null,
                   whatsapp: null,
                   website: null,
+                  email: null,
                   address: null,
+                  bankName: null,
+                  bankCardNumber: null,
+                  bankCardHolder: null,
+                  bankSheba: null,
                   socialLinks: [],
                 }
               : null,
             bioLink: detail.bioLink ? { ...detail.bioLink, links: [] } : null,
           }),
+      ...(contactInfoEnabled && detail.bioLink
+        ? {
+            bioLink: {
+              ...detail.bioLink,
+              links: visibleLinks(detail.bioLink.links, entitlements.allowedLinkTypes),
+            },
+          }
+        : {}),
     };
   }
 
@@ -443,7 +478,16 @@ export class BusinessesService {
       ...(input?.phone !== undefined ? { phone: input.phone } : {}),
       ...(input?.whatsapp !== undefined ? { whatsapp: input.whatsapp } : {}),
       ...(input?.website !== undefined ? { website: input.website } : {}),
+      ...(input?.email !== undefined ? { email: input.email } : {}),
       ...(input?.address !== undefined ? { address: input.address } : {}),
+      ...(input?.bankName !== undefined ? { bankName: input.bankName } : {}),
+      ...(input?.bankCardNumber !== undefined
+        ? { bankCardNumber: input.bankCardNumber }
+        : {}),
+      ...(input?.bankCardHolder !== undefined
+        ? { bankCardHolder: input.bankCardHolder }
+        : {}),
+      ...(input?.bankSheba !== undefined ? { bankSheba: input.bankSheba } : {}),
       ...(input?.socialLinks !== undefined
         ? { socialLinks: input.socialLinks as unknown as Prisma.InputJsonValue }
         : {}),
