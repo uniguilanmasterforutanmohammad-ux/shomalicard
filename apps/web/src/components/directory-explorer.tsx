@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUp, Globe, MapPin, Phone, Star, Trophy } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { cn, faDecimal, faNumber } from '@/lib/utils';
 import type { DirectoryEntry } from '@/lib/types';
 
@@ -14,39 +15,57 @@ interface Props {
   variant: 'business-cards' | 'biolinks';
 }
 
+const DESKTOP_QUERY = '(min-width: 768px)';
+
 export function DirectoryExplorer({ entries, variant }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(entries[0]?.id ?? null);
-  const detailRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState<DirectoryEntry | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_QUERY);
+    const sync = () => {
+      setIsDesktop(media.matches);
+      if (media.matches) setActive(null);
+    };
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries[0] ?? null;
 
-  const handleSelect = (id: string) => {
-    setSelectedId(id);
-    if (window.matchMedia('(max-width: 1023px)').matches) {
-      requestAnimationFrame(() => {
-        detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+  const handleSelect = (entry: DirectoryEntry) => {
+    if (window.matchMedia(DESKTOP_QUERY).matches) {
+      setSelectedId(entry.id);
+    } else {
+      setActive(entry);
     }
   };
 
   return (
-    <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-      <ul className="space-y-2" aria-label="نتایج">
-        {entries.map((entry) => (
-          <li key={entry.id}>
-            <DirectoryRow
-              entry={entry}
-              variant={variant}
-              selected={entry.id === selected?.id}
-              onSelect={() => handleSelect(entry.id)}
-            />
-          </li>
-        ))}
-      </ul>
+    <>
+      <div className="mt-4 grid items-start gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <ul className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-1" aria-label="نتایج">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <DirectoryRow
+                entry={entry}
+                variant={variant}
+                selected={isDesktop && entry.id === selected?.id}
+                onSelect={() => handleSelect(entry)}
+              />
+            </li>
+          ))}
+        </ul>
 
-      <div ref={detailRef} className="scroll-mt-24 lg:sticky lg:top-24">
-        {selected ? <DirectoryDetail entry={selected} variant={variant} /> : null}
+        <div className="hidden md:sticky md:top-32 md:block">
+          {selected ? <DirectoryDetail entry={selected} variant={variant} /> : null}
+        </div>
       </div>
-    </div>
+
+      <DirectoryDialog entry={active} variant={variant} onClose={() => setActive(null)} />
+    </>
   );
 }
 
@@ -65,10 +84,11 @@ function DirectoryRow({
     <button
       type="button"
       onClick={onSelect}
+      aria-haspopup="dialog"
       aria-pressed={selected}
       aria-label={`نمایش جزئیات ${entry.title}`}
       className={cn(
-        'flex w-full gap-4 rounded-surface border-line border-border bg-card p-4 text-start shadow-surface transition-colors duration-(--motion) ease-motion hover:border-brand/40',
+        'flex h-full w-full gap-4 rounded-surface border-line border-border bg-card p-4 text-start shadow-surface transition-colors duration-(--motion) ease-motion hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected && 'border-brand/50 ring-2 ring-brand/30',
       )}
     >
@@ -76,7 +96,7 @@ function DirectoryRow({
 
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="truncate font-bold">{entry.title}</h3>
+          <span className="truncate font-bold">{entry.title}</span>
           <div className="flex shrink-0 items-center gap-1">
             <BoostBadges boost={entry.boost} />
             {entry.rating !== null ? (
@@ -88,9 +108,9 @@ function DirectoryRow({
             ) : null}
           </div>
         </div>
-        <p className="line-clamp-2 text-sm text-muted-foreground">
+        <span className="line-clamp-2 block text-sm text-muted-foreground">
           {entry.subtitle ?? 'بدون توضیح'}
-        </p>
+        </span>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
           {entry.city ? (
             <span className="inline-flex items-center gap-1">
@@ -145,7 +165,7 @@ function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: P
         </div>
       </div>
 
-      {entry.description ? (
+      {entry.description && entry.description !== entry.subtitle ? (
         <div className="space-y-1 border-t border-border pt-4">
           <h3 className="text-sm font-semibold">درباره</h3>
           <p className="text-sm leading-7 text-muted-foreground">{entry.description}</p>
@@ -192,6 +212,114 @@ function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: P
         <ArrowLeft className="size-4" aria-hidden />
       </Link>
     </Card>
+  );
+}
+
+function DirectoryDialog({
+  entry,
+  variant,
+  onClose,
+}: {
+  entry: DirectoryEntry | null;
+  variant: Props['variant'];
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={Boolean(entry)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={entry?.title}
+      description={entry?.subtitle ?? undefined}
+      footer={
+        entry ? (
+          <Link href={`/b/${entry.slug}`} className={buttonClasses('default', 'md', 'w-full')}>
+            مشاهده صفحه کامل
+            <ArrowLeft className="size-4" aria-hidden />
+          </Link>
+        ) : undefined
+      }
+    >
+      {entry ? <DirectoryDialogBody entry={entry} variant={variant} /> : null}
+    </Dialog>
+  );
+}
+
+function DirectoryDialogBody({
+  entry,
+  variant,
+}: {
+  entry: DirectoryEntry;
+  variant: Props['variant'];
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-4">
+        <EntryImage entry={entry} variant={variant} size="detail" />
+        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+          <BoostBadges boost={entry.boost} />
+          {entry.city ? (
+            <Badge className="gap-1 rounded-full bg-secondary px-2 py-1">
+              <MapPin className="size-3.5" aria-hidden />
+              {entry.city.name}
+            </Badge>
+          ) : null}
+          {entry.category ? (
+            <Badge className="rounded-full bg-secondary px-2 py-1">{entry.category.name}</Badge>
+          ) : null}
+          {entry.rating !== null ? (
+            <Badge variant="warning" className="gap-1 rounded-full bg-warning/10 px-2 py-1">
+              <Star className="size-3.5 fill-current" aria-hidden />
+              {faDecimal(entry.rating)}
+              <span className="text-muted-foreground">({faNumber(entry.reviewCount)})</span>
+            </Badge>
+          ) : null}
+        </div>
+      </div>
+
+      {entry.description && entry.description !== entry.subtitle ? (
+        <div className="space-y-1 border-t border-border pt-4">
+          <h3 className="text-sm font-semibold">درباره</h3>
+          <p className="text-sm leading-7 text-muted-foreground">{entry.description}</p>
+        </div>
+      ) : null}
+
+      {entry.phone || entry.website ? (
+        <div className="space-y-2 border-t border-border pt-4 text-sm">
+          {entry.phone ? (
+            <a
+              href={`tel:${entry.phone}`}
+              className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
+            >
+              <span className="inline-flex items-center gap-2 text-muted-foreground">
+                <Phone className="size-4" aria-hidden />
+                تلفن
+              </span>
+              <span dir="ltr" className="font-semibold">
+                {entry.phone}
+              </span>
+            </a>
+          ) : null}
+          {entry.website ? (
+            <a
+              href={entry.website}
+              target="_blank"
+              rel="noreferrer"
+              className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
+            >
+              <span className="inline-flex items-center gap-2 text-muted-foreground">
+                <Globe className="size-4" aria-hidden />
+                وب‌سایت
+              </span>
+              <span dir="ltr" className="max-w-[60%] truncate font-semibold">
+                {entry.website}
+              </span>
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
