@@ -1,310 +1,307 @@
 /**
- * Seed demo businesses with images on a running API instance.
+ * Seed 20 complete demo businesses (card + biolink + profile + media + reviews).
  *
- * Run inside the API container so the presigned MinIO URLs resolve:
- *   docker compose -f docker-compose.prod.yml exec -T api node /tmp/seed-demo.mjs
+ * Run from the repository root with the local environment loaded:
+ *   node --env-file=.env scripts/seed-demo.mjs
+ *
+ * The script writes to the local Postgres/MinIO from `.env`. It refuses to
+ * delete existing businesses unless SEED_RESET=1 is explicitly set.
  *
  * Environment:
- *   SEED_API_URL   default http://127.0.0.1:3001/api/v1
- *   SEED_IMAGES    default /tmp/demo-images
- *   JWT_SECRET     required, read from the container environment
- *
- * Idempotent: businesses whose slug already exists are skipped.
+ *   SEED_RESET=1       delete existing businesses and demo owners first
+ *   SEED_IMAGES        image directory, default /tmp/demo-images
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-const API = process.env.SEED_API_URL ?? 'http://127.0.0.1:3001/api/v1';
+const requireApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
+const { PrismaClient } = requireApi('@prisma/client');
+const { S3Client, PutObjectCommand, HeadBucketCommand, CreateBucketCommand } =
+  requireApi('@aws-sdk/client-s3');
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const DEMOS = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo-businesses.json'), 'utf8'));
 const IMAGES = process.env.SEED_IMAGES ?? '/tmp/demo-images';
-const SECRET = process.env.JWT_SECRET;
+const RESET = process.env.SEED_RESET === '1';
+
 const prisma = new PrismaClient();
+const bucket = process.env.S3_BUCKET ?? 'shomalicard';
+const s3 = new S3Client({
+  endpoint: process.env.S3_ENDPOINT,
+  region: process.env.S3_REGION ?? 'us-east-1',
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY ?? 'minioadmin',
+    secretAccessKey: process.env.S3_SECRET_KEY ?? 'minioadmin',
+  },
+});
 
-if (!SECRET) {
-  console.error('JWT_SECRET is required');
-  process.exit(1);
-}
-
-const DEMOS = [
-  {
-    owner: { email: 'demo.cafe@shomalicard.ir', displayName: 'کافه ساحلی چالوس' },
-    business: {
-      name: 'کافه ساحلی چالوس',
-      slug: 'cafe-saheli-chalus',
-      tagline: 'قهوه تازه با منظره دریا',
-      description:
-        'کافه‌ای دنج در کنار ساحل چالوس با قهوهٔ دمی، کیک خانگی و فضای باز روبه‌دریا. مناسب برای صبحانه، عصرانه و دورهمی‌های کوچک.',
-      citySlug: 'chalus',
-      categorySlug: 'cafe',
-      card: {
-        headline: 'قهوه تازه و فضای دنج',
-        about:
-          'منوی ما شامل قهوهٔ دمی، اسپرسو، کیک خانگی و نوشیدنی‌های سرد است. میزهای فضای باز رو به دریا را می‌توانید تلفنی رزرو کنید.',
-        phone: '09111234567',
-        whatsapp: '09111234567',
-        website: 'https://example.com/cafe-saheli',
-        address: 'چالوس، بلوار ساحلی، پلاک ۱۲',
-        socialLinks: [
-          { type: 'instagram', label: 'اینستاگرام', url: 'https://instagram.com/example' },
-          { type: 'telegram', label: 'تلگرام', url: 'https://t.me/example' },
-        ],
-      },
-      bioLink: {
-        title: 'کافه ساحلی چالوس',
-        bio: 'منوی امروز، رزرو میز و آدرس ما',
-        links: [
-          { type: 'instagram', label: 'اینستاگرام کافه', url: 'https://instagram.com/example' },
-          { type: 'telegram', label: 'کانال تلگرام', url: 'https://t.me/example' },
-          { type: 'website', label: 'وب‌سایت', url: 'https://example.com/cafe-saheli' },
-        ],
-      },
-      profile: {
-        headline: 'قهوه تازه با منظره دریا',
-        about: 'کافهٔ ساحلی چالوس؛ فضای باز، قهوهٔ تازه و کیک خانگی.',
-      },
-    },
-  },
-  {
-    owner: { email: 'demo.restaurant@shomalicard.ir', displayName: 'رستوران آفتاب ساری' },
-    business: {
-      name: 'رستوران آفتاب ساری',
-      slug: 'restaurant-aftab-sari',
-      tagline: 'غذای محلی مازندران',
-      description:
-        'رستوران سنتی با غذاهای محلی شمالی، تراس خانوادگی و صبحانهٔ محلی. همهٔ غذاها با مواد تازهٔ روز پخته می‌شوند.',
-      citySlug: 'sari',
-      categorySlug: 'restaurant',
-      card: {
-        headline: 'غذای محلی با طعم خانگی',
-        about:
-          'باقلاپلو با ماهیچه، کباب ترش، مرغ شکم‌پر و صبحانهٔ محلی از جمله غذاهای محبوب ما هستند. رزرو تلفنی برای گروه‌ها فعال است.',
-        phone: '09121234567',
-        whatsapp: '09121234567',
-        address: 'ساری، خیابان فرهنگ، نبش کوچه ۸',
-        socialLinks: [
-          { type: 'instagram', label: 'اینستاگرام', url: 'https://instagram.com/example' },
-          { type: 'phone', label: 'تماس تلفنی', url: 'tel:09121234567' },
-        ],
-      },
-      bioLink: {
-        title: 'رستوران آفتاب ساری',
-        bio: 'منوی روز، رزرو میز و مسیر دسترسی',
-        links: [
-          { type: 'instagram', label: 'اینستاگرام رستوران', url: 'https://instagram.com/example' },
-          { type: 'whatsapp', label: 'رزرو در واتساپ', url: 'https://wa.me/989121234567' },
-        ],
-      },
-      profile: {
-        headline: 'غذای محلی مازندران',
-        about: 'رستوران آفتاب ساری؛ غذاهای محلی، تراس خانوادگی و صبحانهٔ شمالی.',
-      },
-    },
-  },
-  {
-    owner: { email: 'demo.saloon@shomalicard.ir', displayName: 'سالن زیبایی نیلا' },
-    business: {
-      name: 'سالن زیبایی نیلا',
-      slug: 'saloon-nila-babol',
-      tagline: 'زیبایی و آرایش حرفه‌ای',
-      description:
-        'سالن تخصصی زیبایی و آرایش با خدمات میکاپ عروس، مراقبت از پوست، کراتین و ناخن. محیطی آرام و بهداشتی با نوبت‌دهی آنلاین.',
-      citySlug: 'babol',
-      categorySlug: 'beauty',
-      card: {
-        headline: 'میکاپ عروس و مراقبت از پوست',
-        about:
-          'خدمات ما شامل میکاپ عروس، اصلاح و رنگ مو، کراتین، پاکسازی پوست و طراحی ناخن است. برای مشاورهٔ رایگان تماس بگیرید.',
-        phone: '09131234567',
-        whatsapp: '09131234567',
-        website: 'https://example.com/saloon-nila',
-        address: 'بابل، خیابان مدرس، ساختمان نیلا، طبقهٔ ۲',
-        socialLinks: [
-          { type: 'instagram', label: 'اینستاگرام', url: 'https://instagram.com/example' },
-          { type: 'whatsapp', label: 'واتساپ', url: 'https://wa.me/989131234567' },
-        ],
-      },
-      bioLink: {
-        title: 'سالن زیبایی نیلا',
-        bio: 'نوبت‌دهی، نمونه‌کارها و لیست خدمات',
-        links: [
-          { type: 'instagram', label: 'نمونه‌کارها در اینستاگرام', url: 'https://instagram.com/example' },
-          { type: 'whatsapp', label: 'رزرو نوبت', url: 'https://wa.me/989131234567' },
-        ],
-      },
-      profile: {
-        headline: 'زیبایی و آرایش حرفه‌ای',
-        about: 'سالن زیبایی نیلا در بابل؛ میکاپ عروس، مراقبت پوست و ناخن.',
-      },
-    },
-  },
-  {
-    owner: { email: 'demo.handicraft@shomalicard.ir', displayName: 'فروشگاه صنایع دستی رامسر' },
-    business: {
-      name: 'فروشگاه صنایع دستی رامسر',
-      slug: 'handicraft-ramsar',
-      tagline: 'هنر دست شمالی‌ها',
-      description:
-        'فروشگاه صنایع دستی با حصیربافی، چادرشب، سفال و سوغات دست‌ساز شمال. سفارش عمده برای فروشگاه‌ها نیز پذیرفته می‌شود.',
-      citySlug: 'ramsar',
-      categorySlug: 'shop',
-      card: {
-        headline: 'سوغات دست‌ساز شمال',
-        about:
-          'محصولات ما مستقیماً از هنرمندان محلی تهیه می‌شوند: حصیربافی، چادرشب، سفال، عروسک‌های پارچه‌ای و سوغات خوراکی.',
-        phone: '09141234567',
-        whatsapp: '09141234567',
-        address: 'رامسر، خیابان امام، بازار قدیم، پلاک ۵',
-        socialLinks: [
-          { type: 'instagram', label: 'اینستاگرام', url: 'https://instagram.com/example' },
-          { type: 'telegram', label: 'تلگرام', url: 'https://t.me/example' },
-        ],
-      },
-      bioLink: {
-        title: 'صنایع دستی رامسر',
-        bio: 'محصولات دست‌ساز، سفارش عمده و ارسال به سراسر کشور',
-        links: [
-          { type: 'instagram', label: 'فروشگاه اینستاگرام', url: 'https://instagram.com/example' },
-          { type: 'telegram', label: 'سفارش در تلگرام', url: 'https://t.me/example' },
-        ],
-      },
-      profile: {
-        headline: 'هنر دست شمالی‌ها',
-        about: 'فروشگاه صنایع دستی رامسر؛ حصیربافی، چادرشب، سفال و سوغات.',
-      },
-    },
-  },
+const REVIEW_AUTHORS = [
+  'مریم رضایی',
+  'علی محمدی',
+  'سحر احمدی',
+  'رضا کاظمی',
+  'نگار موسوی',
+  'امیر حسینی',
+  'فاطمه نوری',
+  'حسین شریفی',
 ];
 
-function signToken(user) {
-  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const iat = Math.floor(Date.now() / 1000);
-  const header = b64({ alg: 'HS256', typ: 'JWT' });
-  const payload = b64({ sub: user.id, role: user.role, sid: 'demo-seed', iat, exp: iat + 3600 });
-  const signature = crypto.createHmac('sha256', SECRET).update(`${header}.${payload}`).digest('base64url');
-  return `${header}.${payload}.${signature}`;
+const REVIEW_COMMENTS = [
+  'برخورد بسیار خوب و فضای تمیزی داشت.',
+  'کیفیت خدمات عالی بود، حتماً دوباره مراجعه می‌کنم.',
+  'قیمت منصفانه و پاسخ‌گویی سریع بود.',
+  'محیط آرام و پرسنل حرفه‌ای داشت.',
+  'تجربهٔ خوبی بود؛ به دوستانم هم پیشنهاد می‌کنم.',
+  'همه‌چیز طبق انتظار پیش رفت و راضی بودم.',
+];
+
+function phoneFor(index) {
+  const suffix = String(1_000_000 + index * 7919).slice(-7);
+  return `0912${suffix}`;
 }
 
-async function request(token, method, route, body) {
-  const response = await fetch(`${API}${route}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!response.ok) {
-    throw new Error(`${method} ${route} -> ${response.status}: ${text.slice(0, 400)}`);
-  }
-  return data;
-}
-
-async function ensureUser(owner) {
-  const user = await prisma.user.upsert({
-    where: { email: owner.email },
-    update: { displayName: owner.displayName, isActive: true },
-    create: {
-      email: owner.email,
-      displayName: owner.displayName,
-      emailVerifiedAt: new Date(),
-      role: 'USER',
-    },
-  });
-  return { ...user, token: signToken(user) };
-}
-
-async function ensureSubscription(adminToken, user, planId) {
-  const active = await prisma.subscription.findFirst({
-    where: {
-      userId: user.id,
-      status: { in: ['ACTIVE', 'TRIALING'] },
-      currentPeriodEnd: { gt: new Date() },
-    },
-    select: { id: true },
-  });
-  if (active) return false;
-  await request(adminToken, 'POST', `/admin/subscriptions/${user.id}/subscription`, { planId });
-  return true;
-}
-
-function pngSize(file) {
-  const buffer = fs.readFileSync(file);
+function pngSize(buffer) {
   if (buffer.length < 24 || buffer.readUInt32BE(0) !== 0x89504e47) return {};
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
-async function uploadImage(token, businessId, kind, file) {
-  const buffer = fs.readFileSync(file);
-  const { width, height } = pngSize(file);
-  const presign = await request(token, 'POST', `/businesses/${businessId}/media/presign`, {
-    kind,
-    mimeType: 'image/png',
-    sizeBytes: buffer.length,
-  });
-
-  const upload = await fetch(presign.uploadUrl, {
-    method: presign.method,
-    headers: presign.headers,
-    body: buffer,
-  });
-  if (!upload.ok) {
-    throw new Error(`upload ${file} -> ${upload.status}: ${await upload.text()}`);
+async function ensureBucket() {
+  try {
+    await s3.send(new HeadBucketCommand({ Bucket: bucket }));
+  } catch {
+    await s3.send(new CreateBucketCommand({ Bucket: bucket }));
   }
+}
 
-  return request(token, 'POST', `/businesses/${businessId}/media`, {
-    kind,
-    mimeType: 'image/png',
-    sizeBytes: buffer.length,
-    objectKey: presign.objectKey,
-    width,
-    height,
+async function uploadImage(businessId, kind, file) {
+  const buffer = fs.readFileSync(file);
+  const { width, height } = pngSize(buffer);
+  const objectKey = `businesses/${businessId}/${kind.toLowerCase()}/${crypto.randomUUID()}.png`;
+
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      Body: buffer,
+      ContentType: 'image/png',
+    }),
+  );
+
+  return prisma.media.create({
+    data: {
+      businessId,
+      kind,
+      objectKey,
+      mimeType: 'image/png',
+      sizeBytes: buffer.length,
+      width,
+      height,
+    },
   });
 }
 
-async function main() {
-  const admin = await prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true } });
-  if (!admin) throw new Error('no active admin user found');
-  const adminToken = signToken(admin);
-  const ecoPlan = await prisma.plan.findUnique({ where: { code: 'eco' }, select: { id: true } });
-  if (!ecoPlan) throw new Error('eco plan not found');
+function socialLinks(spec, index) {
+  const phone = phoneFor(index);
+  const wa = `https://wa.me/98${phone.slice(1)}`;
+  const website = `https://example.com/${spec.slug}`;
+  return {
+    phone,
+    wa,
+    website,
+    cardLinks: [
+      { type: 'instagram', label: 'اینستاگرام', url: `https://instagram.com/${spec.slug}` },
+      { type: 'telegram', label: 'تلگرام', url: `https://t.me/${spec.slug}` },
+      { type: 'whatsapp', label: 'واتساپ', url: wa },
+      { type: 'website', label: 'وب‌سایت', url: website },
+    ],
+    bioLinks: [
+      { type: 'instagram', label: 'اینستاگرام', url: `https://instagram.com/${spec.slug}` },
+      { type: 'telegram', label: 'تلگرام', url: `https://t.me/${spec.slug}` },
+      { type: 'whatsapp', label: 'رزرو در واتساپ', url: wa },
+      { type: 'website', label: 'وب‌سایت', url: website },
+      { type: 'phone', label: 'تماس تلفنی', url: `tel:${phone}` },
+    ],
+  };
+}
 
-  let created = 0;
-  let skipped = 0;
+function reviewsFor(index) {
+  return Array.from({ length: 4 }, (_, offset) => ({
+    authorName: REVIEW_AUTHORS[(index + offset) % REVIEW_AUTHORS.length],
+    rating: 4 + ((index + offset) % 2),
+    comment: REVIEW_COMMENTS[(index * 2 + offset) % REVIEW_COMMENTS.length],
+    status: 'PUBLISHED',
+  }));
+}
 
-  for (const demo of DEMOS) {
-    const slug = demo.business.slug;
-    const owner = await ensureUser(demo.owner);
-    if (await ensureSubscription(adminToken, owner, ecoPlan.id)) {
-      console.log(`subscribed ${demo.owner.email} to eco`);
-    }
-
-    const existing = await prisma.business.findUnique({ where: { slug }, select: { id: true, status: true } });
-    if (existing) {
-      console.log(`skip ${slug} (exists, status=${existing.status})`);
-      skipped += 1;
-      continue;
-    }
-
-    const business = await request(owner.token, 'POST', '/businesses', demo.business);
-    console.log(`created ${slug} (${business.id})`);
-
-    const folder = path.join(IMAGES, slug);
-    await uploadImage(owner.token, business.id, 'LOGO', path.join(folder, 'logo.png'));
-    await uploadImage(owner.token, business.id, 'COVER', path.join(folder, 'cover.png'));
-    for (const file of fs.readdirSync(folder).filter((name) => name.startsWith('gallery-'))) {
-      await uploadImage(owner.token, business.id, 'GALLERY', path.join(folder, file));
-    }
-
-    await request(owner.token, 'POST', `/businesses/${business.id}/publish`);
-    await request(adminToken, 'POST', `/admin/businesses/${business.id}/approve`);
-    console.log(`published ${slug}`);
-    created += 1;
+async function resetExisting() {
+  const existing = await prisma.business.count();
+  if (existing === 0) return;
+  if (!RESET) {
+    throw new Error(
+      `${existing} businesses already exist. Re-run with SEED_RESET=1 to replace them.`,
+    );
   }
 
-  console.log(`done: created=${created} skipped=${skipped}`);
+  console.log(`deleting ${existing} existing businesses…`);
+  await prisma.business.deleteMany({});
+
+  const demoUsers = await prisma.user.findMany({
+    where: { email: { startsWith: 'demo.' } },
+    select: { id: true, _count: { select: { invoices: true } } },
+  });
+  const removable = demoUsers.filter((user) => user._count.invoices === 0).map((user) => user.id);
+  if (removable.length > 0) {
+    await prisma.user.deleteMany({ where: { id: { in: removable } } });
+  }
+}
+
+async function main() {
+  await ensureBucket();
+  await resetExisting();
+
+  const [cities, categories, ecoPlan] = await Promise.all([
+    prisma.city.findMany({ select: { id: true, slug: true } }),
+    prisma.category.findMany({ select: { id: true, slug: true } }),
+    prisma.plan.findUnique({ where: { code: 'eco' }, select: { id: true } }),
+  ]);
+  if (!ecoPlan) {
+    throw new Error('eco plan not found. Run `pnpm db:seed` first.');
+  }
+
+  const cityIds = new Map(cities.map((city) => [city.slug, city.id]));
+  const categoryIds = new Map(categories.map((category) => [category.slug, category.id]));
+
+  let created = 0;
+  for (const [index, spec] of DEMOS.entries()) {
+    const cityId = cityIds.get(spec.citySlug);
+    const categoryId = categoryIds.get(spec.categorySlug);
+    if (!cityId) throw new Error(`city not found: ${spec.citySlug}`);
+    if (!categoryId) throw new Error(`category not found: ${spec.categorySlug}`);
+
+    const email = `demo.${spec.slug}@shomalicard.ir`;
+    const user = await prisma.user.upsert({
+      where: { email },
+      update: { displayName: spec.name, isActive: true, emailVerifiedAt: new Date() },
+      create: {
+        email,
+        displayName: spec.name,
+        emailVerifiedAt: new Date(),
+        role: 'USER',
+      },
+    });
+
+    await prisma.subscription.deleteMany({ where: { userId: user.id } });
+    const periodStart = new Date();
+    const periodEnd = new Date(periodStart.getTime() + 365 * 86_400_000);
+    await prisma.subscription.create({
+      data: {
+        userId: user.id,
+        planId: ecoPlan.id,
+        status: 'ACTIVE',
+        interval: 'MONTHLY',
+        priceToman: 0,
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
+      },
+    });
+
+    const links = socialLinks(spec, index);
+    const publishedAt = new Date(Date.now() - index * 86_400_000);
+    const business = await prisma.business.create({
+      data: {
+        ownerId: user.id,
+        categoryId,
+        cityId,
+        slug: spec.slug,
+        name: spec.name,
+        tagline: spec.tagline,
+        description: spec.description,
+        status: 'PUBLISHED',
+        publishedAt,
+        reviewedAt: new Date(),
+        card: {
+          create: {
+            headline: spec.card.headline,
+            about: spec.card.about,
+            phone: links.phone,
+            whatsapp: links.phone,
+            website: links.website,
+            address: spec.card.address,
+            socialLinks: links.cardLinks,
+          },
+        },
+        bioLink: {
+          create: {
+            title: spec.bioLink.title,
+            bio: spec.bioLink.bio,
+            theme: spec.bioLink.theme,
+            links: links.bioLinks,
+          },
+        },
+        profile: {
+          create: {
+            headline: spec.profile.headline,
+            about: spec.profile.about,
+            galleryEnabled: true,
+            reviewsEnabled: true,
+            ratingEnabled: true,
+          },
+        },
+      },
+    });
+
+    const folder = path.join(IMAGES, spec.slug);
+    const required = [
+      'logo.png',
+      'cover.png',
+      'avatar.png',
+      'gallery-1.png',
+      'gallery-2.png',
+      'gallery-3.png',
+    ];
+    for (const file of required) {
+      if (!fs.existsSync(path.join(folder, file))) {
+        throw new Error(
+          `missing image ${path.join(folder, file)}. Run scripts/demo-images.py first.`,
+        );
+      }
+    }
+
+    await uploadImage(business.id, 'LOGO', path.join(folder, 'logo.png'));
+    await uploadImage(business.id, 'COVER', path.join(folder, 'cover.png'));
+    await uploadImage(business.id, 'AVATAR', path.join(folder, 'avatar.png'));
+    for (const file of ['gallery-1.png', 'gallery-2.png', 'gallery-3.png']) {
+      await uploadImage(business.id, 'GALLERY', path.join(folder, file));
+    }
+
+    await prisma.review.createMany({
+      data: reviewsFor(index).map((review) => ({ ...review, businessId: business.id })),
+    });
+
+    if (spec.boost) {
+      await prisma.businessBoost.create({
+        data: {
+          businessId: business.id,
+          type: spec.boost,
+          cityId,
+          categoryId,
+          days: 30,
+          priceToman: 0,
+          startsAt: new Date(Date.now() - index * 3_600_000),
+          endsAt: new Date(Date.now() + 30 * 86_400_000),
+        },
+      });
+    }
+
+    created += 1;
+    console.log(`created ${spec.slug} (${business.id})`);
+  }
+
+  console.log(`done: ${created} businesses seeded`);
 }
 
 main()

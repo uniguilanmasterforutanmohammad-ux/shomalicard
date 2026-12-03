@@ -65,6 +65,20 @@ always talks to the same origin.
 > `POSTGRES_PORT`, `REDIS_PORT`, `MINIO_PORT`, `MINIO_CONSOLE_PORT`, and
 > `NGINX_PORT`.
 
+### Demo businesses (local only)
+
+The repository ships 20 complete demo businesses with cards, biolinks, profiles,
+reviews and generated artwork:
+
+```bash
+python3 scripts/demo-images.py /tmp/demo-images
+SEED_RESET=1 node --env-file=.env scripts/seed-demo.mjs
+```
+
+`SEED_RESET=1` replaces existing businesses and demo owners. Omit it to seed
+only into an empty database. Run `pnpm db:seed` first so cities, categories and
+plans exist.
+
 ## Full stack with Docker
 
 ```bash
