@@ -83,6 +83,8 @@ export interface DirectoryEntry {
   website: string | null;
   rating: number | null;
   reviewCount: number;
+  hasCard?: boolean;
+  hasBioLink?: boolean;
   boost?: { ladder: boolean; top: boolean };
 }
 
@@ -164,7 +166,12 @@ export interface BusinessDetail {
     phone: string | null;
     whatsapp: string | null;
     website: string | null;
+    email: string | null;
     address: string | null;
+    bankName: string | null;
+    bankCardNumber: string | null;
+    bankCardHolder: string | null;
+    bankSheba: string | null;
     socialLinks: SocialLink[];
     isActive: boolean;
   } | null;
@@ -204,7 +211,12 @@ export interface BusinessInput {
     phone?: string | null;
     whatsapp?: string | null;
     website?: string | null;
+    email?: string | null;
     address?: string | null;
+    bankName?: string | null;
+    bankCardNumber?: string | null;
+    bankCardHolder?: string | null;
+    bankSheba?: string | null;
     socialLinks?: SocialLink[];
     isActive?: boolean;
   };
@@ -292,7 +304,7 @@ export type PlanInterval = 'MONTHLY' | 'QUARTERLY' | 'SEMIANNUAL' | 'YEARLY' | '
 
 export type BoostType = 'LADDER' | 'TOP_POSITION';
 
-export type PaymentPurpose = 'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST';
+export type PaymentPurpose = 'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST' | 'VERIFICATION';
 
 export type FeatureKey =
   | 'BUSINESS'
@@ -900,6 +912,7 @@ export interface AdminAssignee {
 }
 
 export type ChatSenderRole = 'USER' | 'ADMIN' | 'SYSTEM';
+export type ChatConversationStatus = 'OPEN' | 'CLOSED';
 
 export interface ChatMessage {
   id: string;
@@ -915,6 +928,8 @@ export interface ChatConversation {
   lastMessagePreview: string | null;
   userLastReadAt: string | null;
   adminLastReadAt: string | null;
+  status: ChatConversationStatus;
+  closedAt: string | null;
   messages: ChatMessage[];
 }
 
@@ -931,6 +946,8 @@ export interface AdminChatSummary {
   lastMessageAt: string;
   unreadCount: number;
   online: boolean;
+  status: ChatConversationStatus;
+  closedAt: string | null;
 }
 
 export interface AdminChatList {
@@ -953,13 +970,155 @@ export interface AdminChatConversation {
   userLastReadAt: string | null;
   adminLastReadAt: string | null;
   online: boolean;
+  status: ChatConversationStatus;
+  closedAt: string | null;
   messages: ChatMessage[];
 }
 
 export interface ChatStreamEvent {
-  type: 'message' | 'read' | 'typing' | 'presence' | 'ping';
+  type: 'message' | 'read' | 'typing' | 'presence' | 'status' | 'ping';
   audience?: 'conversation' | 'admins' | 'users';
   userId?: string;
   conversationId?: string;
   payload?: unknown;
+}
+
+export type VerificationType = 'WHITE_TICK' | 'BLUE_TICK';
+export type VerificationStatus =
+  | 'DRAFT'
+  | 'AWAITING_PAYMENT'
+  | 'PAID'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'FAILED';
+export type VerificationStepStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'SKIPPED';
+export type InquiryProvider = 'API_IR' | 'ZOHAL';
+
+export interface InquiryFieldOption {
+  value: string;
+  label: string;
+}
+
+export interface InquiryField {
+  key: string;
+  label: string;
+  type:
+    | 'text'
+    | 'number'
+    | 'nationalId'
+    | 'mobile'
+    | 'phone'
+    | 'date'
+    | 'iban'
+    | 'card'
+    | 'email'
+    | 'boolean'
+    | 'select';
+  required: boolean;
+  placeholder?: string;
+  options?: InquiryFieldOption[];
+}
+
+export interface InquiryServiceSummary {
+  id: string;
+  provider: InquiryProvider;
+  code: string;
+  title: string;
+  description: string | null;
+  fields: InquiryField[];
+  priceToman: number;
+}
+
+export interface VerificationCatalogStep {
+  sortOrder: number;
+  service: InquiryServiceSummary;
+}
+
+export interface VerificationCatalogConfig {
+  type: VerificationType;
+  title: string;
+  description: string | null;
+  steps: VerificationCatalogStep[];
+}
+
+export interface VerificationCatalog {
+  services: InquiryServiceSummary[];
+  configs: VerificationCatalogConfig[];
+}
+
+export interface VerificationStep {
+  id: string;
+  sortOrder: number;
+  status: VerificationStepStatus;
+  input: Record<string, unknown> | null;
+  result: unknown;
+  error: string | null;
+  priceToman: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  service: InquiryServiceSummary;
+}
+
+export interface VerificationRequest {
+  id: string;
+  type: VerificationType;
+  typeLabel: string;
+  status: VerificationStatus;
+  totalToman: number;
+  createdAt: string;
+  updatedAt: string;
+  steps: VerificationStep[];
+}
+
+export interface InquiryResultItem {
+  id: string;
+  title: string;
+  provider: InquiryProvider;
+  code: string;
+  input: Record<string, unknown>;
+  result: unknown;
+  success: boolean;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface AdminInquiryService extends InquiryServiceSummary {
+  isActive: boolean;
+  productCode: string | null;
+  syncedAt: string | null;
+  needsSync: boolean;
+}
+
+export interface AdminVerificationConfig {
+  type: VerificationType;
+  title: string;
+  description: string | null;
+  isActive: boolean;
+  steps: {
+    id: string;
+    sortOrder: number;
+    inquiryServiceId: string;
+    service: InquiryServiceSummary;
+  }[];
+}
+
+export interface InquirySyncItem {
+  id: string;
+  title: string;
+  action: 'created' | 'updated' | 'failed';
+  productCode: string | null;
+  message?: string;
+}
+
+export interface InquirySyncResult {
+  configured: boolean;
+  created: number;
+  updated: number;
+  failed: number;
+  items: InquirySyncItem[];
 }

@@ -23,10 +23,10 @@ export class InvoiceQueryDto {
   @IsIn(['ISSUED', 'VOID'])
   status?: 'ISSUED' | 'VOID';
 
-  @ApiPropertyOptional({ enum: ['PLAN_UPGRADE', 'PLAN_RENEW', 'BOOST'] })
+  @ApiPropertyOptional({ enum: ['PLAN_UPGRADE', 'PLAN_RENEW', 'BOOST', 'VERIFICATION'] })
   @IsOptional()
-  @IsIn(['PLAN_UPGRADE', 'PLAN_RENEW', 'BOOST'])
-  purpose?: 'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST';
+  @IsIn(['PLAN_UPGRADE', 'PLAN_RENEW', 'BOOST', 'VERIFICATION'])
+  purpose?: 'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST' | 'VERIFICATION';
 
   @ApiPropertyOptional({ description: 'شماره فاکتور، نام یا تماس خریدار' })
   @IsOptional()

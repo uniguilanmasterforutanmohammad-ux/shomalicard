@@ -1,9 +1,11 @@
 import {
   BadGatewayException,
   BadRequestException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { BoostType, Payment, PaymentPurpose, PlanInterval } from '@prisma/client';
@@ -11,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { BillingService } from '../billing/billing.service';
 import { BoostService } from '../boosts/boost.service';
 import { InvoicesService } from '../invoices/invoices.service';
+import { VerificationService } from '../inquiries/verification.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPingClient } from '../payping/payping.client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -54,6 +57,8 @@ export class PaymentsService {
     private readonly boosts: BoostService,
     private readonly invoices: InvoicesService,
     private readonly notifications: NotificationsService,
+    @Inject(forwardRef(() => VerificationService))
+    private readonly verifications: VerificationService,
     config: ConfigService,
   ) {
     this.webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:3000').replace(/\/+$/, '');
@@ -149,6 +154,23 @@ export class PaymentsService {
       boostDays: prepared.days,
       returnPath: `/dashboard/businesses/${prepared.business.id}/boost`,
       description: `افزایش بازدید ${prepared.business.name}`,
+    });
+  }
+
+  async checkoutVerification(input: {
+    userId: string;
+    requestId: string;
+    amountToman: number;
+    returnPath: string;
+    description: string;
+  }): Promise<CheckoutResult> {
+    return this.startPayment({
+      userId: input.userId,
+      purpose: 'VERIFICATION',
+      amountToman: input.amountToman,
+      verificationRequestId: input.requestId,
+      returnPath: input.returnPath,
+      description: input.description,
     });
   }
 
@@ -308,6 +330,7 @@ export class PaymentsService {
     boostBusinessId?: string;
     boostType?: BoostType;
     boostDays?: number;
+    verificationRequestId?: string;
   }): Promise<CheckoutResult> {
     if (!this.fakeMode && !this.payping.configured) {
       throw new BadGatewayException({
@@ -337,6 +360,7 @@ export class PaymentsService {
         boostBusinessId: input.boostBusinessId ?? null,
         boostType: input.boostType ?? null,
         boostDays: input.boostDays ?? null,
+        verificationRequestId: input.verificationRequestId ?? null,
       },
     });
 
@@ -455,6 +479,29 @@ export class PaymentsService {
           });
           break;
         }
+        case 'VERIFICATION': {
+          if (!payment.verificationRequestId) {
+            throw new BadRequestException({
+              code: 'PAYMENT_INCOMPLETE',
+              message: 'اطلاعات سفارش پرداخت کامل نیست.',
+            });
+          }
+          const request = await tx.verificationRequest.findFirst({
+            where: { id: payment.verificationRequestId, userId: payment.userId },
+            select: { id: true },
+          });
+          if (!request) {
+            throw new NotFoundException({
+              code: 'VERIFICATION_NOT_FOUND',
+              message: 'درخواست احراز هویت پیدا نشد.',
+            });
+          }
+          await tx.verificationRequest.update({
+            where: { id: request.id },
+            data: { status: 'PAID' },
+          });
+          break;
+        }
       }
 
       const invoice = await this.invoices.issueForPaymentTx(tx, payment.id);
@@ -465,6 +512,16 @@ export class PaymentsService {
 
     if (payment.purpose === 'PLAN_UPGRADE') {
       await this.billing.overview(payment.userId);
+    }
+    if (payment.purpose === 'VERIFICATION' && payment.verificationRequestId) {
+      try {
+        await this.verifications.processRequest(payment.verificationRequestId);
+      } catch (error) {
+        this.logger.error(
+          `Verification processing failed for ${payment.verificationRequestId}`,
+          error as Error,
+        );
+      }
     }
 
     const amount = `${payment.amountToman.toLocaleString('fa-IR')} تومان`;
@@ -606,5 +663,7 @@ function purposeLabel(purpose: PaymentPurpose): string {
       return 'تمدید اشتراک';
     case 'BOOST':
       return 'افزایش بازدید';
+    case 'VERIFICATION':
+      return 'احراز هویت';
   }
 }

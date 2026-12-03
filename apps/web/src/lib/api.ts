@@ -51,6 +51,13 @@ import type {
   TicketList,
   TicketPriority,
   TicketStatus,
+  VerificationCatalog,
+  VerificationRequest,
+  VerificationType,
+  InquiryResultItem,
+  AdminInquiryService,
+  AdminVerificationConfig,
+  InquirySyncResult,
 } from './types';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_PATH ?? '/api/v1';
@@ -633,6 +640,77 @@ export const api = {
     return request<void>(`/admin/chat/conversations/${id}/typing`, {
       method: 'POST',
       body: JSON.stringify({}),
+    });
+  },
+  adminCloseChatConversation(id: string) {
+    return request<{ status: 'CLOSED'; closedAt: string | null }>(
+      `/admin/chat/conversations/${id}/close`,
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+  },
+  verificationCatalog() {
+    return request<VerificationCatalog>('/verifications/catalog');
+  },
+  listMyVerifications() {
+    return request<VerificationRequest[]>('/verifications');
+  },
+  myInquiryResults() {
+    return request<InquiryResultItem[]>('/verifications/results');
+  },
+  startVerification(type: VerificationType) {
+    return request<VerificationRequest>('/verifications/start', {
+      method: 'POST',
+      body: JSON.stringify({ type }),
+    });
+  },
+  getVerification(id: string) {
+    return request<VerificationRequest>(`/verifications/${id}`);
+  },
+  submitVerificationStep(id: string, stepId: string, input: Record<string, unknown>) {
+    return request<VerificationRequest>(`/verifications/${id}/steps/${stepId}`, {
+      method: 'POST',
+      body: JSON.stringify({ input }),
+    });
+  },
+  checkoutVerification(id: string) {
+    return request<CheckoutResult>(`/verifications/${id}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  adminInquiryServices() {
+    return request<AdminInquiryService[]>('/admin/inquiries/services');
+  },
+  adminUpdateInquiryService(
+    id: string,
+    input: { priceToman?: number; isActive?: boolean; title?: string; description?: string },
+  ) {
+    return request<AdminInquiryService>(`/admin/inquiries/services/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  adminSyncInquiries() {
+    return request<InquirySyncResult>('/admin/inquiries/sync', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  adminVerificationConfigs() {
+    return request<AdminVerificationConfig[]>('/admin/inquiries/configs');
+  },
+  adminUpdateVerificationConfig(
+    type: VerificationType,
+    input: {
+      title?: string;
+      description?: string;
+      isActive?: boolean;
+      steps: { inquiryServiceId: string; sortOrder?: number }[];
+    },
+  ) {
+    return request<AdminVerificationConfig[]>(`/admin/inquiries/configs/${type}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
     });
   },
 };

@@ -12,6 +12,7 @@ export const PURPOSE_LABELS: Record<PaymentPurpose, string> = {
   PLAN_UPGRADE: 'ارتقای اشتراک',
   PLAN_RENEW: 'تمدید اشتراک',
   BOOST: 'افزایش بازدید',
+  VERIFICATION: 'احراز هویت',
 };
 
 export const BOOST_TYPE_LABELS = {

@@ -63,6 +63,140 @@ const plans = [
   },
 ];
 
+const field = (key, label, type = 'text', required = true, extra = {}) => ({
+  key,
+  label,
+  type,
+  required,
+  ...extra,
+});
+
+const nationalCode = field('nationalCode', 'کد ملی', 'nationalId');
+const mobile = field('mobile', 'شماره موبایل', 'mobile');
+const birthDate = field('birthDate', 'تاریخ تولد', 'date');
+const cardNumber = field('cardNumber', 'شماره کارت', 'card');
+const iban = field('iban', 'شماره شبا', 'iban');
+const isCompany = field('isCompany', 'شخص حقوقی است؟', 'boolean');
+
+const inquiries = [
+  // API.ir (s.api.ir)
+  { provider: 'API_IR', code: 'Shahkar', title: 'استعلام شاهکار', fields: [nationalCode, mobile, isCompany] },
+  { provider: 'API_IR', code: 'ShahkarLite', title: 'استعلام شاهکار (ساده)', fields: [nationalCode, mobile] },
+  { provider: 'API_IR', code: 'ShahkarPro', title: 'استعلام شاهکار (پیشرفته)', fields: [nationalCode, mobile, isCompany] },
+  { provider: 'API_IR', code: 'PersonInfo', title: 'اطلاعات هویتی', fields: [nationalCode, birthDate] },
+  { provider: 'API_IR', code: 'PersonData', title: 'اطلاعات شخصی', fields: [nationalCode, birthDate] },
+  { provider: 'API_IR', code: 'CardMatch', title: 'تطبیق کارت بانکی با هویت', fields: [nationalCode, birthDate, cardNumber] },
+  { provider: 'API_IR', code: 'CardMobileMatch', title: 'تطبیق کارت بانکی با موبایل', fields: [mobile, cardNumber] },
+  { provider: 'API_IR', code: 'IbanMatch', title: 'تطبیق شبا با هویت', fields: [nationalCode, birthDate, iban] },
+  { provider: 'API_IR', code: 'IbanMatchPro', title: 'تطبیق شبا با کد ملی', fields: [nationalCode, iban] },
+  { provider: 'API_IR', code: 'Sana', title: 'استعلام ثنا', fields: [nationalCode, isCompany] },
+  { provider: 'API_IR', code: 'UnpaidCheque', title: 'استعلام چک برگشتی', fields: [nationalCode] },
+  { provider: 'API_IR', code: 'UnpaidChequeLite', title: 'استعلام چک برگشتی (ساده)', fields: [nationalCode] },
+  { provider: 'API_IR', code: 'UnpaidChequePro', title: 'استعلام چک برگشتی (پیشرفته)', fields: [nationalCode] },
+  { provider: 'API_IR', code: 'ChequeColor', title: 'استعلام رنگ چک', fields: [nationalCode, isCompany] },
+  { provider: 'API_IR', code: 'ChequeInfo', title: 'اطلاعات چک', fields: [field('chequeID', 'شناسه چک')] },
+  { provider: 'API_IR', code: 'Enamad', title: 'استعلام اینماد', fields: [field('domain', 'دامنه', 'text')] },
+  { provider: 'API_IR', code: 'EducationalExemption', title: 'معافیت تحصیلی', fields: [nationalCode] },
+  { provider: 'API_IR', code: 'VehicleInfoOtp', title: 'استعلام خودرو (دریافت کد)', fields: [nationalCode, cardNumber, field('documentNumber', 'شماره سند')] },
+  { provider: 'API_IR', code: 'VehicleInfo', title: 'استعلام خودرو', fields: [nationalCode, field('otpCode', 'کد تأیید')] },
+  { provider: 'API_IR', code: 'CheckEmail', title: 'اعتبارسنجی ایمیل', fields: [field('email', 'ایمیل', 'email')] },
+  { provider: 'API_IR', code: 'BankAccountInfo', title: 'اطلاعات حساب بانکی', fields: [field('accountNumber', 'شماره حساب'), field('bankCode', 'کد بانک', 'text', false)] },
+  { provider: 'API_IR', code: 'BankCardInfo', title: 'اطلاعات کارت بانکی', fields: [cardNumber] },
+  { provider: 'API_IR', code: 'CardInfo', title: 'اطلاعات کارت', fields: [cardNumber] },
+  { provider: 'API_IR', code: 'CardToIban', title: 'تبدیل کارت به شبا', fields: [cardNumber] },
+  { provider: 'API_IR', code: 'IbanInfo', title: 'اطلاعات شبا', fields: [iban] },
+  { provider: 'API_IR', code: 'CompanyInfo', title: 'اطلاعات شرکت', fields: [field('nationalID', 'شناسه ملی شرکت')] },
+  { provider: 'API_IR', code: 'CompanyMembers', title: 'اعضای شرکت', fields: [field('nationalID', 'شناسه ملی شرکت')] },
+  { provider: 'API_IR', code: 'CompanyNewspapers', title: 'روزنامه رسمی شرکت', fields: [field('nationalID', 'شناسه ملی شرکت')] },
+  { provider: 'API_IR', code: 'CompanySignatories', title: 'صاحبان امضای شرکت', fields: [field('nationalID', 'شناسه ملی شرکت')] },
+  { provider: 'API_IR', code: 'TaxRecords', title: 'سوابق مالیاتی', fields: [field('inquiryCode', 'کد استعلام')] },
+  { provider: 'API_IR', code: 'PostalCodeInfo', title: 'اطلاعات کد پستی', fields: [field('postalCode', 'کد پستی', 'number')] },
+  { provider: 'API_IR', code: 'PostalCodePro', title: 'اطلاعات کد پستی (پیشرفته)', fields: [field('postalCode', 'کد پستی', 'number')] },
+  { provider: 'API_IR', code: 'PostalCodeLocation', title: 'موقعیت کد پستی', fields: [field('postalCode', 'کد پستی', 'number')] },
+  { provider: 'API_IR', code: 'PostalTracking', title: 'رهگیری مرسوله پستی', fields: [field('trackingCode', 'کد رهگیری')] },
+  { provider: 'API_IR', code: 'License', title: 'استعلام پروانه', fields: [field('trackingCode', 'کد رهگیری')] },
+  { provider: 'API_IR', code: 'MedicalLicense', title: 'استعلام پروانه پزشکی', fields: [field('medicalCode', 'کد نظام پزشکی')] },
+  { provider: 'API_IR', code: 'ActiveLoans', title: 'استعلام وام‌های فعال', fields: [nationalCode] },
+  { provider: 'API_IR', code: 'PassportStatus', title: 'وضعیت گذرنامه', fields: [nationalCode, mobile] },
+  { provider: 'API_IR', code: 'DrivingLicense', title: 'استعلام گواهینامه', fields: [nationalCode, mobile] },
+  { provider: 'API_IR', code: 'DrivingScore', title: 'نمره منفی گواهینامه', fields: [nationalCode, mobile, field('licenseNumber', 'شماره گواهینامه')] },
+  { provider: 'API_IR', code: 'MilitaryStatus', title: 'وضعیت نظام وظیفه', fields: [nationalCode, birthDate] },
+  { provider: 'API_IR', code: 'ActivePlatesPro', title: 'پلاک‌های فعال (پیشرفته)', fields: [nationalCode] },
+  { provider: 'API_IR', code: 'ActivePlates', title: 'پلاک‌های فعال', fields: [nationalCode, mobile] },
+  { provider: 'API_IR', code: 'PlateHistory', title: 'سوابق پلاک', fields: [nationalCode, field('plateNumber', 'شماره پلاک')] },
+  { provider: 'API_IR', code: 'VehicleDocument', title: 'سند خودرو', fields: [nationalCode, field('plateNumber', 'شماره پلاک')] },
+  { provider: 'API_IR', code: 'TechnicalInspection', title: 'معاینه فنی', fields: [field('plateNumber', 'شماره پلاک')] },
+  { provider: 'API_IR', code: 'VehicleViolation', title: 'تخلفات خودرو', fields: [nationalCode, mobile, field('plateNumber', 'شماره پلاک')] },
+  { provider: 'API_IR', code: 'VehicleViolationSummary', title: 'خلاصه تخلفات خودرو', fields: [nationalCode, mobile, field('plateNumber', 'شماره پلاک')] },
+  { provider: 'API_IR', code: 'NationalityStatus', title: 'وضعیت تابعیت', fields: [field('code', 'کد'), field('codeType', 'نوع کد', 'select', true, { options: [{ value: 'nationalCode', label: 'کد ملی' }, { value: 'passport', label: 'شماره گذرنامه' }] })] },
+  { provider: 'API_IR', code: 'WatterBill', title: 'استعلام قبض آب', fields: [field('billID', 'شناسه قبض')] },
+  { provider: 'API_IR', code: 'WatterBillInfo', title: 'اطلاعات قبض آب', fields: [field('billID', 'شناسه قبض')] },
+  { provider: 'API_IR', code: 'GasBill', title: 'استعلام قبض گاز', fields: [field('billID', 'شناسه قبض')] },
+  { provider: 'API_IR', code: 'GasBillInfo', title: 'اطلاعات قبض گاز', fields: [field('billID', 'شناسه قبض')] },
+  { provider: 'API_IR', code: 'PowerBill', title: 'استعلام قبض برق', fields: [field('billID', 'شناسه قبض')] },
+  { provider: 'API_IR', code: 'PowerBillInfo', title: 'اطلاعات قبض برق', fields: [field('billID', 'شناسه قبض')] },
+  { provider: 'API_IR', code: 'MobileBill', title: 'استعلام قبض موبایل', fields: [mobile] },
+  { provider: 'API_IR', code: 'TelBill', title: 'استعلام قبض تلفن', fields: [field('tel', 'شماره تلفن', 'phone')] },
+  { provider: 'API_IR', code: 'CallOTP', title: 'ارسال OTP صوتی', fields: [field('code', 'کد'), field('number', 'شماره', 'phone')] },
+  { provider: 'API_IR', code: 'CallOTPalt', title: 'ارسال OTP صوتی (جایگزین)', fields: [field('code', 'کد'), field('number', 'شماره', 'phone')] },
+  { provider: 'API_IR', code: 'SmsOTP', title: 'ارسال OTP پیامکی', fields: [field('code', 'کد'), mobile, field('template', 'قالب', 'text', false)] },
+  { provider: 'API_IR', code: 'SendSms', title: 'ارسال پیامک', fields: [field('message', 'متن پیام'), field('mobiles', 'شماره‌ها')] },
+  { provider: 'API_IR', code: 'IsHoliday', title: 'بررسی تعطیلات', fields: [field('weekend', 'آخر هفته', 'text', false)] },
+  { provider: 'API_IR', code: 'IPLocation', title: 'موقعیت IP', fields: [field('ip', 'آی‌پی')] },
+  { provider: 'API_IR', code: 'IPIsIran', title: 'بررسی IP ایران', fields: [field('ip', 'آی‌پی')] },
+  { provider: 'API_IR', code: 'MyIP', title: 'IP من', fields: [] },
+  { provider: 'API_IR', code: 'Wallpaper', title: 'تصویر پس‌زمینه', fields: [] },
+
+  // Zohal
+  { provider: 'ZOHAL', code: '/api/authentication/shahkar-inquiry', title: 'استعلام شاهکار (زحل)', fields: [nationalCode, mobile] },
+  { provider: 'ZOHAL', code: '/api/authentication/id-inquiry', title: 'استعلام کد ملی (زحل)', fields: [nationalCode, birthDate] },
+  { provider: 'ZOHAL', code: '/api/authentication/company-inquiry', title: 'استعلام شرکت (زحل)', fields: [field('nationalId', 'شناسه ملی شرکت')] },
+  { provider: 'ZOHAL', code: '/api/authentication/company-inquiry-board-members', title: 'اعضای هیئت مدیره (زحل)', fields: [field('nationalId', 'شناسه ملی شرکت')] },
+  { provider: 'ZOHAL', code: '/api/authentication/match-iban-and-id-number', title: 'تطبیق شبا و کد ملی (زحل)', fields: [iban, nationalCode] },
+  { provider: 'ZOHAL', code: '/api/authentication/match-payment-card-number-and-id-number', title: 'تطبیق کارت و کد ملی (زحل)', fields: [cardNumber, nationalCode] },
+  { provider: 'ZOHAL', code: '/api/bank/card-inquiry', title: 'استعلام کارت بانکی (زحل)', fields: [cardNumber] },
+  { provider: 'ZOHAL', code: '/api/bank/iban-inquiry', title: 'استعلام شبا (زحل)', fields: [iban] },
+  { provider: 'ZOHAL', code: '/api/bank/match-iban-and-name', title: 'تطبیق شبا و نام (زحل)', fields: [iban, field('name', 'نام و نام خانوادگی')] },
+  { provider: 'ZOHAL', code: '/api/bank/match-name-and-payment-card', title: 'تطبیق نام و کارت (زحل)', fields: [cardNumber, field('name', 'نام و نام خانوادگی')] },
+  { provider: 'ZOHAL', code: '/api/bank/credit-inquiry', title: 'استعلام اعتبار (زحل)', fields: [nationalCode] },
+  { provider: 'ZOHAL', code: '/api/bank/convert-card-to-iban', title: 'تبدیل کارت به شبا (زحل)', fields: [cardNumber] },
+  { provider: 'ZOHAL', code: '/api/bank/convert-card-to-account-number', title: 'تبدیل کارت به حساب (زحل)', fields: [cardNumber] },
+  { provider: 'ZOHAL', code: '/api/bank/cheque-submitted-inquiry', title: 'استعلام چک ثبت‌شده (زحل)', fields: [nationalCode] },
+  { provider: 'ZOHAL', code: '/api/bank/bounced-cheque-inquiry', title: 'استعلام چک برگشتی (زحل)', fields: [nationalCode] },
+  { provider: 'ZOHAL', code: '/api/bank/check-sayad-inquiry', title: 'استعلام صیاد (زحل)', fields: [field('chequeId', 'شناسه چک')] },
+  { provider: 'ZOHAL', code: '/api/bank/sayad-transfers-chain-inquiry', title: 'زنجیره انتقال صیاد (زحل)', fields: [field('chequeId', 'شناسه چک')] },
+  { provider: 'ZOHAL', code: '/api/service/enamad-inquiry', title: 'استعلام اینماد (زحل)', fields: [field('domain', 'دامنه')] },
+  { provider: 'ZOHAL', code: '/api/service/postal-code-inquiry', title: 'استعلام کد پستی (زحل)', fields: [field('postalCode', 'کد پستی', 'number')] },
+  { provider: 'ZOHAL', code: '/api/service/postal-code-location', title: 'موقعیت کد پستی (زحل)', fields: [field('postalCode', 'کد پستی', 'number')] },
+  { provider: 'ZOHAL', code: '/api/service/bill-inquiry', title: 'استعلام قبض (زحل)', fields: [field('billId', 'شناسه قبض')] },
+  { provider: 'ZOHAL', code: '/api/service/vehicle-inquiry', title: 'استعلام خودرو (زحل)', fields: [nationalCode, field('plateNumber', 'شماره پلاک')] },
+  { provider: 'ZOHAL', code: '/api/service/voice-otp', title: 'OTP صوتی (زحل)', fields: [mobile] },
+  { provider: 'ZOHAL', code: '/api/service/convert-persian-name-to-english', title: 'تبدیل نام فارسی به انگلیسی (زحل)', fields: [field('name', 'نام و نام خانوادگی')] },
+];
+
+const verificationDefaults = [
+  {
+    type: 'WHITE_TICK',
+    title: 'احراز هویت تیک سفید',
+    description: 'تأیید هویت پایه برای دریافت نشان تیک سفید',
+    steps: [
+      { provider: 'API_IR', code: 'Shahkar' },
+      { provider: 'API_IR', code: 'PersonInfo' },
+    ],
+  },
+  {
+    type: 'BLUE_TICK',
+    title: 'احراز هویت تیک آبی',
+    description: 'احراز هویت کامل‌تر برای دریافت نشان تیک آبی',
+    steps: [
+      { provider: 'API_IR', code: 'Shahkar' },
+      { provider: 'API_IR', code: 'PersonInfo' },
+      { provider: 'API_IR', code: 'CardMatch' },
+      { provider: 'API_IR', code: 'IbanMatch' },
+    ],
+  },
+];
+
 async function main() {
   for (const city of cities) {
     await prisma.city.upsert({
@@ -146,8 +280,48 @@ async function main() {
     console.log(`Promoted ${adminEmail} to ADMIN.`);
   }
 
+  let inquiryIndex = 0;
+  const serviceIds = new Map();
+  for (const item of inquiries) {
+    const saved = await prisma.inquiryService.upsert({
+      where: { provider_code: { provider: item.provider, code: item.code } },
+      create: {
+        provider: item.provider,
+        code: item.code,
+        title: item.title,
+        fields: item.fields,
+        sortOrder: inquiryIndex,
+      },
+      update: { title: item.title, fields: item.fields, sortOrder: inquiryIndex },
+    });
+    serviceIds.set(`${item.provider}:${item.code}`, saved.id);
+    inquiryIndex += 1;
+  }
+
+  for (const config of verificationDefaults) {
+    const saved = await prisma.verificationConfig.upsert({
+      where: { type: config.type },
+      create: { type: config.type, title: config.title, description: config.description },
+      update: { title: config.title, description: config.description },
+    });
+    const existingSteps = await prisma.verificationConfigStep.count({
+      where: { configId: saved.id },
+    });
+    if (existingSteps === 0) {
+      let order = 0;
+      for (const step of config.steps) {
+        const inquiryServiceId = serviceIds.get(`${step.provider}:${step.code}`);
+        if (!inquiryServiceId) continue;
+        await prisma.verificationConfigStep.create({
+          data: { configId: saved.id, inquiryServiceId, sortOrder: order },
+        });
+        order += 1;
+      }
+    }
+  }
+
   console.log(
-    `Seeded ${cities.length} cities, ${categories.length} categories and ${plans.length} plans.`,
+    `Seeded ${cities.length} cities, ${categories.length} categories, ${plans.length} plans and ${inquiries.length} inquiries.`,
   );
 }
 

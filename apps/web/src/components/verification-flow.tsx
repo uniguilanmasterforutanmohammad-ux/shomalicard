@@ -1,0 +1,369 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Clock, Loader2, ShieldCheck, XCircle } from 'lucide-react';
+import { api, ApiError } from '@/lib/api';
+import { cn, faNumber } from '@/lib/utils';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { CopyButton } from '@/components/ui/copy-button';
+import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
+import { DataTable } from '@/components/ui/data-table';
+import { Input } from '@/components/ui/input';
+import { Stepper } from '@/components/ui/stepper';
+import { PaymentReceipt } from '@/components/payment-receipt';
+import type {
+  InquiryField,
+  VerificationRequest,
+  VerificationStatus,
+  VerificationStep,
+} from '@/lib/types';
+
+const STATUS_META: Record<
+  VerificationStatus,
+  { label: string; variant: 'default' | 'secondary' | 'success' | 'warning' | 'destructive' }
+> = {
+  DRAFT: { label: 'در حال تکمیل اطلاعات', variant: 'secondary' },
+  AWAITING_PAYMENT: { label: 'در انتظار پرداخت', variant: 'warning' },
+  PAID: { label: 'پرداخت‌شده', variant: 'success' },
+  PROCESSING: { label: 'در حال استعلام', variant: 'warning' },
+  COMPLETED: { label: 'تکمیل‌شده', variant: 'success' },
+  FAILED: { label: 'ناموفق', variant: 'destructive' },
+};
+
+const STEP_META: Record<string, { label: string; tone: string }> = {
+  PENDING: { label: 'در انتظار', tone: 'text-muted-foreground' },
+  PROCESSING: { label: 'در حال انجام', tone: 'text-warning' },
+  COMPLETED: { label: 'موفق', tone: 'text-success' },
+  FAILED: { label: 'ناموفق', tone: 'text-destructive' },
+  SKIPPED: { label: 'ردشده', tone: 'text-muted-foreground' },
+};
+
+function emptyValues(fields: InquiryField[], input: Record<string, unknown> | null) {
+  const values: Record<string, string | boolean> = {};
+  for (const field of fields) {
+    const current = input?.[field.key];
+    if (field.type === 'boolean') values[field.key] = current === true;
+    else values[field.key] = current === undefined || current === null ? '' : String(current);
+  }
+  return values;
+}
+
+function stepIndex(request: VerificationRequest) {
+  const index = request.steps.findIndex((step) => step.input === null);
+  return index === -1 ? request.steps.length : index;
+}
+
+export function VerificationFlow({
+  initial,
+  paymentSuccess = false,
+}: {
+  initial: VerificationRequest;
+  paymentSuccess?: boolean;
+}) {
+  const [request, setRequest] = useState(initial);
+  const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [checkingOut, setCheckingOut] = useState(false);
+
+  const currentIndex = useMemo(() => stepIndex(request), [request]);
+  const currentStep: VerificationStep | undefined = request.steps[currentIndex];
+  const currentStepId = currentStep?.id;
+  const currentStepInput = currentStep?.input;
+
+  useEffect(() => {
+    if (!currentStep) {
+      setValues({});
+      return;
+    }
+    setValues(emptyValues(currentStep.service.fields, currentStep.input));
+  }, [currentStepId, currentStepInput, currentStep]);
+
+  const refresh = useCallback(async () => {
+    const updated = await api.getVerification(request.id);
+    setRequest(updated);
+    return updated;
+  }, [request.id]);
+
+  useEffect(() => {
+    if (request.status !== 'PAID' && request.status !== 'PROCESSING') return;
+    const timer = window.setInterval(() => {
+      refresh().catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [request.status, refresh]);
+
+  async function submitStep() {
+    if (!currentStep) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const updated = await api.submitVerificationStep(request.id, currentStep.id, values);
+      setRequest(updated);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'ثبت اطلاعات ناموفق بود.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function checkout() {
+    setCheckingOut(true);
+    setError(null);
+    try {
+      const result = await api.checkoutVerification(request.id);
+      if ('applied' in result && result.applied) {
+        await refresh();
+      } else if ('gatewayUrl' in result) {
+        window.location.href = result.gatewayUrl;
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'ایجاد پرداخت ناموفق بود.');
+    } finally {
+      setCheckingOut(false);
+    }
+  }
+
+  const status = STATUS_META[request.status];
+  const total = request.steps.reduce((sum, step) => sum + step.priceToman, 0);
+
+  return (
+    <div className="space-y-5">
+      {paymentSuccess ? (
+        <PaymentReceipt
+          amountToman={request.totalToman || total}
+          reference={request.id}
+          note="استعلام‌ها مرحله‌به‌مرحله انجام و نتیجه در پروفایل شما ثبت می‌شود."
+        />
+      ) : null}
+
+      <Card className="space-y-5 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="size-5 text-brand" aria-hidden />
+            <h1 className="text-lg font-bold">احراز هویت — {request.typeLabel}</h1>
+          </div>
+          <Badge variant={status.variant}>{status.label}</Badge>
+        </div>
+
+        <Stepper
+          current={Math.min(currentIndex, request.steps.length - 1)}
+          steps={request.steps.map((step) => ({
+            label: step.service.title,
+            description:
+              step.status === 'COMPLETED'
+                ? 'تکمیل شد'
+                : step.status === 'FAILED'
+                  ? 'ناموفق'
+                  : undefined,
+          }))}
+        />
+      </Card>
+
+      {error ? (
+        <Alert variant="destructive" title="خطا">
+          {error}
+        </Alert>
+      ) : null}
+
+      {request.status === 'DRAFT' && currentStep ? (
+        <Card className="space-y-4 p-5">
+          <div>
+            <h2 className="font-bold">{currentStep.service.title}</h2>
+            {currentStep.service.description ? (
+              <p className="mt-1 text-sm text-muted-foreground">{currentStep.service.description}</p>
+            ) : null}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {currentStep.service.fields.map((field) => (
+              <FieldInput
+                key={field.key}
+                field={field}
+                value={values[field.key]}
+                onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
+              />
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={submitStep} disabled={submitting}>
+              {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+              ثبت و مرحله بعد
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
+      {request.status === 'AWAITING_PAYMENT' ? (
+        <Card className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold">پیش‌فاکتور استعلام‌ها</h2>
+            <CurrencyToggle size="sm" />
+          </div>
+          <DataTable
+            rows={request.steps.map((step) => ({
+              id: step.id,
+              title: step.service.title,
+              provider: step.service.provider === 'API_IR' ? 'API.ir' : 'زحل',
+              price: step.priceToman,
+            }))}
+            rowKey={(row) => row.id}
+            pageSize={20}
+            columns={[
+              { key: 'title', header: 'استعلام' },
+              { key: 'provider', header: 'سرویس' },
+              {
+                key: 'price',
+                header: 'هزینه',
+                numeric: true,
+                cell: (row) => <Money amount={row.price} />,
+              },
+            ]}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <span className="text-sm text-muted-foreground">مبلغ قابل پرداخت</span>
+            <span className="text-lg font-extrabold">
+              <Money amount={total} />
+            </span>
+          </div>
+          <Button onClick={checkout} disabled={checkingOut} className="w-full">
+            {checkingOut ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+            پرداخت و انجام استعلام‌ها
+          </Button>
+        </Card>
+      ) : null}
+
+      {request.status === 'PAID' || request.status === 'PROCESSING' ? (
+        <Card className="flex items-center gap-3 p-5 text-sm text-muted-foreground">
+          <Loader2 className="size-5 animate-spin text-brand" aria-hidden />
+          استعلام‌ها در حال انجام هستند؛ این صفحه به‌صورت خودکار به‌روزرسانی می‌شود.
+        </Card>
+      ) : null}
+
+      {request.status === 'COMPLETED' || request.status === 'FAILED' ? (
+        <Card className="space-y-4 p-5">
+          <h2 className="font-bold">نتیجه استعلام‌ها</h2>
+          <ol className="space-y-3">
+            {request.steps.map((step) => {
+              const meta = STEP_META[step.status] ?? STEP_META.PENDING;
+              return (
+                <li key={step.id} className="rounded-control border border-border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{step.service.title}</span>
+                    <span className={cn('inline-flex items-center gap-1 text-xs font-semibold', meta.tone)}>
+                      {step.status === 'COMPLETED' ? (
+                        <CheckCircle2 className="size-4" aria-hidden />
+                      ) : step.status === 'FAILED' ? (
+                        <XCircle className="size-4" aria-hidden />
+                      ) : (
+                        <Clock className="size-4" aria-hidden />
+                      )}
+                      {meta.label}
+                    </span>
+                  </div>
+                  {step.error ? (
+                    <p className="mt-2 text-xs text-destructive">{step.error}</p>
+                  ) : null}
+                  {step.result ? (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs text-muted-foreground">
+                        مشاهده پاسخ سرویس
+                      </summary>
+                      <pre
+                        dir="ltr"
+                        className="mt-2 max-h-56 overflow-auto rounded-control bg-secondary p-3 text-left text-[11px] leading-5"
+                      >
+                        {JSON.stringify(step.result, null, 2)}
+                      </pre>
+                    </details>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
+            <span className="text-muted-foreground">شناسه درخواست</span>
+            <span className="inline-flex items-center gap-2">
+              <bdi dir="ltr" className="text-xs">
+                {request.id}
+              </bdi>
+              <CopyButton value={request.id} size="sm" />
+            </span>
+          </div>
+        </Card>
+      ) : null}
+
+      <p className="text-center text-xs text-muted-foreground">
+        تعداد مراحل: {faNumber(request.steps.length)} — مبلغ کل: <Money amount={total} />
+      </p>
+    </div>
+  );
+}
+
+function FieldInput({
+  field,
+  value,
+  onChange,
+}: {
+  field: InquiryField;
+  value: string | boolean | undefined;
+  onChange: (value: string | boolean) => void;
+}) {
+  if (field.type === 'boolean') {
+    return (
+      <label className="flex min-h-11 items-center gap-2 rounded-control border border-border px-3 text-sm">
+        <input
+          type="checkbox"
+          checked={value === true}
+          onChange={(event) => onChange(event.target.checked)}
+          className="size-4 accent-[var(--brand)]"
+        />
+        {field.label}
+      </label>
+    );
+  }
+
+  if (field.type === 'select') {
+    return (
+      <label className="space-y-1.5 text-sm">
+        <span className="font-medium">
+          {field.label}
+          {field.required ? <span className="text-destructive"> *</span> : null}
+        </span>
+        <select
+          value={typeof value === 'string' ? value : ''}
+          onChange={(event) => onChange(event.target.value)}
+          className="h-11 w-full rounded-field border border-input bg-field px-3 text-sm shadow-field focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <option value="">انتخاب کنید</option>
+          {field.options?.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  const ltr = ['number', 'nationalId', 'mobile', 'phone', 'date', 'iban', 'card', 'email'].includes(
+    field.type,
+  );
+  return (
+    <label className="space-y-1.5 text-sm">
+      <span className="font-medium">
+        {field.label}
+        {field.required ? <span className="text-destructive"> *</span> : null}
+      </span>
+      <Input
+        dir={ltr ? 'ltr' : undefined}
+        value={typeof value === 'string' ? value : ''}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={field.placeholder ?? (field.type === 'date' ? 'YYYY-MM-DD' : undefined)}
+        inputMode={field.type === 'number' ? 'numeric' : undefined}
+      />
+    </label>
+  );
+}

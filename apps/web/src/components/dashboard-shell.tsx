@@ -10,6 +10,7 @@ import {
   PlusCircle,
   ReceiptText,
   ShieldCheck,
+  UserRound,
 } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -30,6 +31,8 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { href: '/dashboard', label: 'خانه', icon: LayoutDashboard },
       { href: '/dashboard/businesses/new', label: 'کسب‌وکار جدید', icon: PlusCircle },
       { href: '/dashboard/invoices', label: 'فاکتورها', icon: ReceiptText },
+      { href: '/dashboard/verifications', label: 'احراز هویت', icon: ShieldCheck },
+      { href: '/dashboard/profile', label: 'پروفایل', icon: UserRound },
     ],
   },
   {

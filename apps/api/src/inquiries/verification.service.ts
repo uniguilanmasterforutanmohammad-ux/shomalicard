@@ -1,0 +1,546 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  forwardRef,
+} from '@nestjs/common';
+import { Prisma, type InquiryService, type VerificationType } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PaymentsService } from '../payments/payments.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { PayPingClient } from '../payping/payping.client';
+import { parseFields, validateInquiryInput } from './inquiry-fields';
+import { InquiryProviderClient } from './inquiry-provider.client';
+import type { UpdateInquiryServiceDto, UpdateVerificationConfigDto } from './dto/verification.dto';
+
+const TYPE_LABELS: Record<VerificationType, string> = {
+  WHITE_TICK: 'تیک سفید',
+  BLUE_TICK: 'تیک آبی',
+};
+
+@Injectable()
+export class VerificationService {
+  private readonly logger = new Logger(VerificationService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly provider: InquiryProviderClient,
+    private readonly payping: PayPingClient,
+    private readonly notifications: NotificationsService,
+    @Inject(forwardRef(() => PaymentsService))
+    private readonly payments: PaymentsService,
+  ) {}
+
+  async catalog() {
+    const [services, configs] = await Promise.all([
+      this.prisma.inquiryService.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { title: 'asc' }],
+      }),
+      this.prisma.verificationConfig.findMany({
+        where: { isActive: true },
+        include: {
+          steps: {
+            orderBy: { sortOrder: 'asc' },
+            include: { inquiryService: true },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      services: services.map((service) => this.presentService(service)),
+      configs: configs.map((config) => ({
+        type: config.type,
+        title: config.title,
+        description: config.description,
+        steps: config.steps.map((step) => ({
+          sortOrder: step.sortOrder,
+          service: this.presentService(step.inquiryService),
+        })),
+      })),
+    };
+  }
+
+  async start(userId: string, type: VerificationType) {
+    const config = await this.prisma.verificationConfig.findUnique({
+      where: { type },
+      include: {
+        steps: { orderBy: { sortOrder: 'asc' }, include: { inquiryService: true } },
+      },
+    });
+    if (!config || !config.isActive || config.steps.length === 0) {
+      throw new BadRequestException({
+        code: 'VERIFICATION_NOT_CONFIGURED',
+        message: 'این نوع احراز هویت هنوز توسط مدیر پیکربندی نشده است.',
+      });
+    }
+
+    const activeSteps = config.steps.filter((step) => step.inquiryService.isActive);
+    if (activeSteps.length === 0) {
+      throw new BadRequestException({
+        code: 'VERIFICATION_NOT_CONFIGURED',
+        message: 'استعلام فعالی برای این نوع احراز هویت وجود ندارد.',
+      });
+    }
+
+    const request = await this.prisma.verificationRequest.create({
+      data: {
+        userId,
+        type,
+        status: 'DRAFT',
+        steps: {
+          create: activeSteps.map((step, index) => ({
+            inquiryServiceId: step.inquiryServiceId,
+            sortOrder: index,
+            priceToman: step.inquiryService.priceToman,
+          })),
+        },
+      },
+    });
+    return this.getMine(userId, request.id);
+  }
+
+  async submitStep(
+    userId: string,
+    requestId: string,
+    stepId: string,
+    input: Record<string, unknown>,
+  ) {
+    const request = await this.requireOwned(userId, requestId);
+    if (request.status !== 'DRAFT') {
+      throw new ConflictException({
+        code: 'VERIFICATION_LOCKED',
+        message: 'این درخواست دیگر قابل ویرایش نیست.',
+      });
+    }
+    const step = request.steps.find((item) => item.id === stepId);
+    if (!step) {
+      throw new NotFoundException({ code: 'STEP_NOT_FOUND', message: 'مرحله پیدا نشد.' });
+    }
+
+    const fields = parseFields(step.inquiryService.fields);
+    const clean = validateInquiryInput(fields, input);
+
+    await this.prisma.verificationRequestStep.update({
+      where: { id: step.id },
+      data: { input: clean as Prisma.InputJsonValue },
+    });
+
+    const refreshed = await this.requireOwned(userId, requestId);
+    const complete = refreshed.steps.every((item) => item.input !== null);
+    if (complete) {
+      const totalToman = refreshed.steps.reduce((sum, item) => sum + item.priceToman, 0);
+      await this.prisma.verificationRequest.update({
+        where: { id: requestId },
+        data: { status: 'AWAITING_PAYMENT', totalToman },
+      });
+    }
+    return this.getMine(userId, requestId);
+  }
+
+  async checkout(userId: string, requestId: string) {
+    const request = await this.requireOwned(userId, requestId);
+    if (request.status === 'COMPLETED' || request.status === 'PROCESSING') {
+      throw new ConflictException({
+        code: 'VERIFICATION_ALREADY_PROCESSING',
+        message: 'این درخواست در حال انجام است.',
+      });
+    }
+    if (request.status !== 'AWAITING_PAYMENT' && request.status !== 'DRAFT') {
+      throw new ConflictException({
+        code: 'VERIFICATION_NOT_READY',
+        message: 'این درخواست آماده پرداخت نیست.',
+      });
+    }
+    if (request.steps.some((step) => step.input === null)) {
+      throw new BadRequestException({
+        code: 'VERIFICATION_INCOMPLETE',
+        message: 'ابتدا اطلاعات همه مراحل را تکمیل کنید.',
+      });
+    }
+
+    const totalToman = request.steps.reduce((sum, step) => sum + step.priceToman, 0);
+    if (request.status !== 'AWAITING_PAYMENT' || request.totalToman !== totalToman) {
+      await this.prisma.verificationRequest.update({
+        where: { id: requestId },
+        data: { status: 'AWAITING_PAYMENT', totalToman },
+      });
+    }
+
+    if (totalToman <= 0) {
+      await this.prisma.verificationRequest.update({
+        where: { id: requestId },
+        data: { status: 'PAID' },
+      });
+      void this.processRequest(requestId);
+      return { applied: true as const };
+    }
+
+    return this.payments.checkoutVerification({
+      userId,
+      requestId,
+      amountToman: totalToman,
+      returnPath: `/dashboard/verifications/${requestId}`,
+      description: `احراز هویت ${TYPE_LABELS[request.type]}`,
+    });
+  }
+
+  async listMine(userId: string) {
+    const rows = await this.prisma.verificationRequest.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        steps: { orderBy: { sortOrder: 'asc' }, include: { inquiryService: true } },
+      },
+    });
+    return rows.map((row) => this.presentRequest(row));
+  }
+
+  async getMine(userId: string, id: string) {
+    const request = await this.requireOwned(userId, id);
+    return this.presentRequest(request);
+  }
+
+  async listResults(userId: string) {
+    const rows = await this.prisma.inquiryResult.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: { inquiryService: { select: { title: true, provider: true, code: true } } },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.inquiryService.title,
+      provider: row.provider,
+      code: row.code,
+      input: row.input,
+      result: row.result,
+      success: row.success,
+      error: row.error,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async processRequest(requestId: string): Promise<void> {
+    const request = await this.prisma.verificationRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        steps: { orderBy: { sortOrder: 'asc' }, include: { inquiryService: true } },
+      },
+    });
+    if (!request) return;
+    if (request.status === 'COMPLETED' || request.status === 'PROCESSING') return;
+
+    await this.prisma.verificationRequest.update({
+      where: { id: requestId },
+      data: { status: 'PROCESSING' },
+    });
+
+    let successCount = 0;
+    for (const step of request.steps) {
+      await this.prisma.verificationRequestStep.update({
+        where: { id: step.id },
+        data: { status: 'PROCESSING', startedAt: new Date() },
+      });
+
+      const input = (step.input ?? {}) as Record<string, unknown>;
+      let outcome;
+      try {
+        outcome = await this.provider.call(
+          step.inquiryService.provider,
+          step.inquiryService.code,
+          input,
+        );
+      } catch (error) {
+        outcome = {
+          ok: false,
+          data: null,
+          error: error instanceof Error ? error.message : 'استعلام ناموفق بود.',
+          status: 0,
+        };
+      }
+
+      if (outcome.ok) successCount += 1;
+      const resultJson =
+        outcome.data === null || outcome.data === undefined
+          ? Prisma.JsonNull
+          : (outcome.data as Prisma.InputJsonValue);
+
+      await this.prisma.$transaction([
+        this.prisma.verificationRequestStep.update({
+          where: { id: step.id },
+          data: {
+            status: outcome.ok ? 'COMPLETED' : 'FAILED',
+            result: resultJson,
+            error: outcome.error ?? null,
+            completedAt: new Date(),
+          },
+        }),
+        this.prisma.inquiryResult.create({
+          data: {
+            userId: request.userId,
+            inquiryServiceId: step.inquiryServiceId,
+            requestStepId: step.id,
+            provider: step.inquiryService.provider,
+            code: step.inquiryService.code,
+            input: input as Prisma.InputJsonValue,
+            result: resultJson,
+            success: outcome.ok,
+            error: outcome.error ?? null,
+          },
+        }),
+      ]);
+    }
+
+    const status = successCount > 0 ? 'COMPLETED' : 'FAILED';
+    await this.prisma.verificationRequest.update({
+      where: { id: requestId },
+      data: { status },
+    });
+
+    try {
+      await this.notifications.notify({
+        userId: request.userId,
+        type: 'SYSTEM',
+        title: status === 'COMPLETED' ? 'احراز هویت انجام شد' : 'احراز هویت ناموفق بود',
+        body:
+          status === 'COMPLETED'
+            ? `نتیجه احراز هویت ${TYPE_LABELS[request.type]} در پروفایل شما ثبت شد.`
+            : `استعلام‌های احراز هویت ${TYPE_LABELS[request.type]} ناموفق بودند.`,
+        link: `/dashboard/verifications/${requestId}`,
+      });
+    } catch (error) {
+      this.logger.warn(`Verification notification failed: ${String(error)}`);
+    }
+  }
+
+  // ---- Admin ----
+
+  async adminListServices() {
+    const rows = await this.prisma.inquiryService.findMany({
+      orderBy: [{ provider: 'asc' }, { sortOrder: 'asc' }, { title: 'asc' }],
+    });
+    return rows.map((row) => ({
+      ...this.presentService(row),
+      isActive: row.isActive,
+      productCode: row.productCode,
+      syncedAt: row.syncedAt,
+      needsSync: row.priceToman > 0 && (!row.productCode || row.syncedAt === null),
+    }));
+  }
+
+  async adminUpdateService(id: string, dto: UpdateInquiryServiceDto) {
+    const existing = await this.prisma.inquiryService.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException({ code: 'INQUIRY_NOT_FOUND', message: 'استعلام پیدا نشد.' });
+    }
+    const updated = await this.prisma.inquiryService.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title } : {}),
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.priceToman !== undefined ? { priceToman: dto.priceToman } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+      },
+    });
+    return this.presentService(updated);
+  }
+
+  async syncPayPing() {
+    if (!this.payping.configured) {
+      throw new BadRequestException({
+        code: 'PAYPING_NOT_CONFIGURED',
+        message: 'درگاه پی‌پینگ پیکربندی نشده است.',
+      });
+    }
+    const services = await this.prisma.inquiryService.findMany({
+      where: { isActive: true, priceToman: { gt: 0 } },
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    let created = 0;
+    let updated = 0;
+    let failed = 0;
+    const items: { id: string; title: string; action: string; productCode: string | null; message?: string }[] = [];
+
+    for (const service of services) {
+      const payload = {
+        title: `استعلام ${service.title}`.slice(0, 100),
+        description: service.description,
+        amount: service.priceToman,
+        defineAmountByUser: false,
+        quantity: 1,
+      };
+      try {
+        let productCode = service.productCode;
+        let action: 'created' | 'updated' = 'updated';
+        if (productCode) {
+          await this.payping.updateProduct(productCode, payload);
+        } else {
+          const result = await this.payping.createProduct(payload);
+          productCode = result.code;
+          action = 'created';
+        }
+        await this.prisma.inquiryService.update({
+          where: { id: service.id },
+          data: { productCode, syncedAt: new Date() },
+        });
+        if (action === 'created') created += 1;
+        else updated += 1;
+        items.push({ id: service.id, title: service.title, action, productCode });
+      } catch (error) {
+        failed += 1;
+        items.push({
+          id: service.id,
+          title: service.title,
+          action: 'failed',
+          productCode: service.productCode,
+          message: error instanceof Error ? error.message : 'همگام‌سازی ناموفق بود.',
+        });
+      }
+    }
+
+    return { configured: true, created, updated, failed, items };
+  }
+
+  async adminGetConfigs() {
+    const configs = await this.prisma.verificationConfig.findMany({
+      include: {
+        steps: { orderBy: { sortOrder: 'asc' }, include: { inquiryService: true } },
+      },
+    });
+    return configs.map((config) => ({
+      type: config.type,
+      title: config.title,
+      description: config.description,
+      isActive: config.isActive,
+      steps: config.steps.map((step) => ({
+        id: step.id,
+        sortOrder: step.sortOrder,
+        inquiryServiceId: step.inquiryServiceId,
+        service: this.presentService(step.inquiryService),
+      })),
+    }));
+  }
+
+  async adminUpdateConfig(type: VerificationType, dto: UpdateVerificationConfigDto) {
+    const config = await this.prisma.verificationConfig.findUnique({ where: { type } });
+    if (!config) {
+      throw new NotFoundException({ code: 'CONFIG_NOT_FOUND', message: 'پیکربندی پیدا نشد.' });
+    }
+    const ids = dto.steps.map((step) => step.inquiryServiceId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException({
+        code: 'DUPLICATE_STEP',
+        message: 'هر استعلام فقط یک بار قابل انتخاب است.',
+      });
+    }
+    const services = await this.prisma.inquiryService.findMany({
+      where: { id: { in: ids } },
+      select: { id: true },
+    });
+    if (services.length !== ids.length) {
+      throw new BadRequestException({
+        code: 'INVALID_STEP',
+        message: 'یکی از استعلام‌های انتخاب‌شده معتبر نیست.',
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.verificationConfig.update({
+        where: { id: config.id },
+        data: {
+          ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await tx.verificationConfigStep.deleteMany({ where: { configId: config.id } });
+      if (dto.steps.length > 0) {
+        await tx.verificationConfigStep.createMany({
+          data: dto.steps.map((step, index) => ({
+            configId: config.id,
+            inquiryServiceId: step.inquiryServiceId,
+            sortOrder: step.sortOrder ?? index,
+          })),
+        });
+      }
+    });
+    return this.adminGetConfigs();
+  }
+
+  private async requireOwned(userId: string, id: string) {
+    const request = await this.prisma.verificationRequest.findFirst({
+      where: { id, userId },
+      include: {
+        steps: { orderBy: { sortOrder: 'asc' }, include: { inquiryService: true } },
+      },
+    });
+    if (!request) {
+      throw new NotFoundException({
+        code: 'VERIFICATION_NOT_FOUND',
+        message: 'درخواست احراز هویت پیدا نشد.',
+      });
+    }
+    return request;
+  }
+
+  private presentService(service: InquiryService) {
+    return {
+      id: service.id,
+      provider: service.provider,
+      code: service.code,
+      title: service.title,
+      description: service.description,
+      fields: parseFields(service.fields),
+      priceToman: service.priceToman,
+    };
+  }
+
+  private presentRequest(request: {
+    id: string;
+    type: VerificationType;
+    status: string;
+    totalToman: number;
+    createdAt: Date;
+    updatedAt: Date;
+    steps: {
+      id: string;
+      sortOrder: number;
+      status: string;
+      input: Prisma.JsonValue;
+      result: Prisma.JsonValue;
+      error: string | null;
+      priceToman: number;
+      startedAt: Date | null;
+      completedAt: Date | null;
+      inquiryService: InquiryService;
+    }[];
+  }) {
+    return {
+      id: request.id,
+      type: request.type,
+      typeLabel: TYPE_LABELS[request.type],
+      status: request.status,
+      totalToman: request.totalToman,
+      createdAt: request.createdAt,
+      updatedAt: request.updatedAt,
+      steps: request.steps.map((step) => ({
+        id: step.id,
+        sortOrder: step.sortOrder,
+        status: step.status,
+        input: step.input,
+        result: step.result,
+        error: step.error,
+        priceToman: step.priceToman,
+        startedAt: step.startedAt,
+        completedAt: step.completedAt,
+        service: this.presentService(step.inquiryService),
+      })),
+    };
+  }
+}

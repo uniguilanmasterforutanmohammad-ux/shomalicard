@@ -229,6 +229,7 @@ export class InvoicesService {
       boostBusinessId: string | null;
       boostType: BoostType | null;
       boostDays: number | null;
+      verificationRequestId: string | null;
       plan: { name: string; description: string | null } | null;
     },
   ): Promise<InvoiceContent> {
@@ -254,6 +255,31 @@ export class InvoicesService {
             totalToman: payment.amountToman,
           },
         ],
+      };
+    }
+
+    if (payment.purpose === 'VERIFICATION') {
+      const request = payment.verificationRequestId
+        ? await tx.verificationRequest.findUnique({
+            where: { id: payment.verificationRequestId },
+            include: {
+              steps: { orderBy: { sortOrder: 'asc' }, include: { inquiryService: true } },
+            },
+          })
+        : null;
+      const typeLabel =
+        request?.type === 'BLUE_TICK' ? 'تیک آبی' : request?.type === 'WHITE_TICK' ? 'تیک سفید' : 'احراز هویت';
+      const steps = request?.steps ?? [];
+      return {
+        title: `احراز هویت — ${typeLabel}`,
+        description: `${steps.length} مرحله استعلام`,
+        items: steps.map((step) => ({
+          title: step.inquiryService.title,
+          description: step.inquiryService.description,
+          quantity: 1,
+          unitPriceToman: step.priceToman,
+          totalToman: step.priceToman,
+        })),
       };
     }
 

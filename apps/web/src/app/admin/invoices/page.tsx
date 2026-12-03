@@ -1,27 +1,42 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, FilePlus2, ReceiptText, Search } from 'lucide-react';
+import { ArrowRight, FilePlus2, Search } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
 import type { InvoiceList, InvoiceStatus, PaymentPurpose } from '@/lib/types';
-import { faNumber, formatToman } from '@/lib/utils';
+import { faNumber } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
+import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
+import { DataTable, type Column } from '@/components/ui/data-table';
 import { Input, Select } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
+import { AdminLoading } from '@/components/admin-loading';
 
 const PURPOSE_LABELS: Record<PaymentPurpose, string> = {
   PLAN_UPGRADE: 'ارتقای اشتراک',
   PLAN_RENEW: 'تمدید اشتراک',
   BOOST: 'افزایش بازدید',
+  VERIFICATION: 'احراز هویت',
+};
+
+type InvoiceRow = {
+  id: string;
+  number: string;
+  title: string;
+  buyer: string;
+  purpose: string;
+  status: string;
+  issued: string;
+  total: number;
 };
 
 export default function AdminInvoicesPage() {
+  const router = useRouter();
   const session = useSession();
   const [data, setData] = useState<InvoiceList | null>(null);
   const [page, setPage] = useState(1);
@@ -89,6 +104,60 @@ export default function AdminInvoicesPage() {
   if (session.user.role !== 'ADMIN') return <Forbidden />;
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const rows: InvoiceRow[] = (data?.items ?? []).map((invoice) => ({
+    id: invoice.id,
+    number: invoice.number,
+    title: invoice.title,
+    buyer: invoice.buyerName,
+    purpose: PURPOSE_LABELS[invoice.purpose],
+    status: invoice.status === 'VOID' ? 'باطل‌شده' : 'صادرشده',
+    issued: new Date(invoice.issuedAt).toLocaleDateString('fa-IR'),
+    total: invoice.totalToman,
+  }));
+  const columns: Column<InvoiceRow>[] = [
+    {
+      key: 'number',
+      header: 'شماره',
+      sortable: true,
+      cell: (row) => (
+        <span className="font-bold" dir="ltr">
+          {row.number}
+        </span>
+      ),
+    },
+    { key: 'title', header: 'عنوان', sortable: true },
+    { key: 'buyer', header: 'خریدار', sortable: true },
+    {
+      key: 'purpose',
+      header: 'نوع',
+      cell: (row) => (
+        <Badge className="rounded-full bg-secondary px-2 py-0.5">{row.purpose}</Badge>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'وضعیت',
+      cell: (row) => (
+        <Badge
+          className={`rounded-full px-2 py-0.5 ${
+            row.status === 'باطل‌شده'
+              ? 'bg-destructive/10 text-destructive'
+              : 'bg-success/10 text-success'
+          }`}
+        >
+          {row.status}
+        </Badge>
+      ),
+    },
+    { key: 'issued', header: 'تاریخ', sortable: true },
+    {
+      key: 'total',
+      header: 'مبلغ',
+      numeric: true,
+      sortable: true,
+      cell: (row) => <Money amount={row.total} />,
+    },
+  ];
 
   return (
     <div className="space-y-5">
@@ -96,10 +165,15 @@ export default function AdminInvoicesPage() {
         <Link href="/admin" className="text-sm text-muted-foreground hover:text-foreground">
           <ArrowRight className="size-4" aria-hidden /> بازگشت به پنل مدیریت
         </Link>
-        <h1 className="text-2xl font-extrabold">فاکتورها</h1>
-        <p className="text-sm text-muted-foreground">
-          مشاهده و جست‌وجوی فاکتورهای صادرشده برای کاربران و صدور فاکتور پرداخت‌های قدیمی.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-extrabold">فاکتورها</h1>
+            <p className="text-sm text-muted-foreground">
+              مشاهده و جست‌وجوی فاکتورهای صادرشده برای کاربران و صدور فاکتور پرداخت‌های قدیمی.
+            </p>
+          </div>
+          <CurrencyToggle size="sm" />
+        </div>
       </header>
 
       {error ? (
@@ -135,6 +209,7 @@ export default function AdminInvoicesPage() {
             <option value="PLAN_UPGRADE">ارتقای اشتراک</option>
             <option value="PLAN_RENEW">تمدید اشتراک</option>
             <option value="BOOST">افزایش بازدید</option>
+            <option value="VERIFICATION">احراز هویت</option>
           </Select>
           <Button type="submit" variant="outline">
             <Search className="size-4" aria-hidden />
@@ -152,98 +227,51 @@ export default function AdminInvoicesPage() {
         </div>
       </Card>
 
-      {data === null && !error ? (
-        <div className="space-y-3">
-          <Skeleton className="h-20 rounded-surface" />
-          <Skeleton className="h-20 rounded-surface" />
-        </div>
-      ) : null}
-
-      {data && data.items.length === 0 ? (
-        <EmptyState
-          icon={ReceiptText}
-          title="فاکتوری پیدا نشد"
-          description="با تغییر فیلترها دوباره جست‌وجو کنید یا فاکتور پرداخت‌های قدیمی را صادر کنید."
+      <Card className="p-5">
+        <DataTable<InvoiceRow>
+          rows={rows}
+          columns={columns}
+          rowKey={(row) => row.id}
+          loading={data === null && !error}
+          pageSize={data?.pageSize ?? 15}
+          searchKeys={['number', 'title', 'buyer']}
+          searchPlaceholder="جست‌وجوی شماره، عنوان یا خریدار"
+          emptyTitle="فاکتوری پیدا نشد"
+          emptyDescription="با تغییر فیلترها دوباره جست‌وجو کنید یا فاکتور پرداخت‌های قدیمی را صادر کنید."
+          onRowClick={(row) => {
+            router.push(`/admin/invoices/${row.id}`);
+          }}
         />
-      ) : null}
-
-      {data && data.items.length > 0 ? (
-        <div className="space-y-3">
-          {data.items.map((invoice) => (
-            <Link key={invoice.id} href={`/admin/invoices/${invoice.id}`} className="group">
-              <Card className="flex flex-col gap-3 p-4 transition-colors group-hover:border-brand/40 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold" dir="ltr">
-                      {invoice.number}
-                    </span>
-                    <Badge className="rounded-full bg-secondary px-2 py-0.5">
-                      {PURPOSE_LABELS[invoice.purpose]}
-                    </Badge>
-                    <Badge
-                      className={`rounded-full px-2 py-0.5 ${
-                        invoice.status === 'VOID'
-                          ? 'bg-destructive/10 text-destructive'
-                          : 'bg-success/10 text-success'
-                      }`}
-                    >
-                      {invoice.status === 'VOID' ? 'باطل‌شده' : 'صادرشده'}
-                    </Badge>
-                  </div>
-                  <p className="truncate text-sm">{invoice.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {invoice.buyerName}
-                    {invoice.user?.phone ? (
-                      <span dir="ltr"> · {invoice.user.phone}</span>
-                    ) : null} · {new Date(invoice.issuedAt).toLocaleDateString('fa-IR')}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-bold">{formatToman(invoice.totalToman)}</span>
-                  <ArrowLeft
-                    className="size-4 text-brand transition-transform duration-(--motion) ease-motion group-hover:-translate-x-1"
-                    aria-hidden
-                  />
-                </div>
-              </Card>
-            </Link>
-          ))}
-
-          {totalPages > 1 ? (
-            <div className="flex items-center justify-between pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                disabled={page <= 1}
-              >
-                صفحه قبل
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                صفحه {faNumber(page)} از {faNumber(totalPages)}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                disabled={page >= totalPages}
-              >
-                صفحه بعد
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+        {totalPages > 1 ? (
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1}
+            >
+              صفحه قبل
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              صفحه {faNumber(page)} از {faNumber(totalPages)}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              disabled={page >= totalPages}
+            >
+              صفحه بعد
+            </Button>
+          </div>
+        ) : null}
+      </Card>
     </div>
   );
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function LoginRequired({ message }: { message: string }) {
