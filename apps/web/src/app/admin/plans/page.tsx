@@ -9,6 +9,7 @@ import { useSession } from '@/lib/use-session';
 import type { AdminPlan, FeatureKey, PlanInterval } from '@/lib/types';
 import { faNumber, formatToman } from '@/lib/utils';
 import { ArrowRight, RefreshCw } from 'lucide-react';
+import { AdminLoading } from '@/components/admin-loading';
 
 const FEATURE_KEYS: FeatureKey[] = [
   'BUSINESS',
@@ -824,11 +825,7 @@ function messageOf(error: unknown): string {
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function LoginRequired({ message }: { message: string }) {

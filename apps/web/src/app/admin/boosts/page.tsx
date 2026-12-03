@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
 import type { BoostSettings } from '@/lib/types';
 import { ArrowRight } from 'lucide-react';
+import { AdminLoading } from '@/components/admin-loading';
 
 export default function AdminBoostsPage() {
   const session = useSession();
@@ -164,11 +165,7 @@ function Notice({ tone, children }: { tone: 'success' | 'error'; children: React
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function messageOf(error: unknown): string {

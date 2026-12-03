@@ -25,6 +25,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminLoading } from '@/components/admin-loading';
 
 const STATUS_LABELS: Record<BusinessStatus, string> = {
   DRAFT: 'پیش‌نویس',
@@ -252,7 +253,12 @@ export default function AdminBusinessDetailPage() {
                   <Info label="تلفن" value={business.card.phone ?? '—'} ltr />
                   <Info label="واتساپ" value={business.card.whatsapp ?? '—'} ltr />
                   <Info label="وب‌سایت" value={business.card.website ?? '—'} ltr />
+                  <Info label="ایمیل" value={business.card.email ?? '—'} ltr />
                   <Info label="آدرس" value={business.card.address ?? '—'} />
+                  <Info label="بانک" value={business.card.bankName ?? '—'} />
+                  <Info label="شماره کارت" value={business.card.bankCardNumber ?? '—'} ltr />
+                  <Info label="صاحب کارت" value={business.card.bankCardHolder ?? '—'} />
+                  <Info label="شبا" value={business.card.bankSheba ?? '—'} ltr />
                   <Info label="وضعیت" value={business.card.isActive ? 'فعال' : 'غیرفعال'} />
                 </dl>
                 <div className="space-y-1">
@@ -414,11 +420,7 @@ function messageOf(error: unknown): string {
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function LoginRequired({ message }: { message: string }) {

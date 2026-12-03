@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ExternalLink, Globe, Lock, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
+import { ExternalLink, Globe, Lock, Mail, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -8,6 +9,7 @@ import { ReviewForm } from '@/components/review-form';
 import { ViewTracker } from '@/components/view-tracker';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { CardToCard } from '@/components/ui/card-to-card';
 import { getPublicBusiness } from '@/lib/server-api';
 import { SocialIcon, linkHref, linkTypeMeta } from '@/lib/link-types';
 import { breadcrumbJsonLd, localBusinessJsonLd, SITE_NAME } from '@/lib/seo';
@@ -155,6 +157,9 @@ export default async function PublicBusinessPage({ params }: PageProps) {
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-5">
             {business.card?.isActive ? <CardSection business={business} /> : null}
+            {business.card?.isActive && business.card.bankCardNumber ? (
+              <BankCardSection business={business} />
+            ) : null}
             {business.bioLink?.isActive && business.bioLink.links.length > 0 ? (
               <BioLinkSection business={business} />
             ) : null}
@@ -200,6 +205,9 @@ function CardSection({ business }: { business: BusinessDetail }) {
         {card.website ? (
           <InfoRow label="وب‌سایت" value={card.website} href={card.website} ltr />
         ) : null}
+        {card.email ? (
+          <InfoRow label="ایمیل" value={card.email} href={`mailto:${card.email}`} ltr />
+        ) : null}
         {card.address ? <InfoRow label="نشانی" value={card.address} /> : null}
       </div>
       {card.socialLinks.length > 0 ? (
@@ -224,6 +232,23 @@ function CardSection({ business }: { business: BusinessDetail }) {
   );
 }
 
+function BankCardSection({ business }: { business: BusinessDetail }) {
+  const card = business.card;
+  if (!card?.bankCardNumber) return null;
+
+  return (
+    <Card className="space-y-3 p-5">
+      <SectionHeading title="کارت به کارت" subtitle="پرداخت مستقیم به حساب کسب‌وکار" />
+      <CardToCard
+        number={card.bankCardNumber}
+        holder={card.bankCardHolder ?? undefined}
+        sheba={card.bankSheba ?? undefined}
+        bank={card.bankName ?? undefined}
+      />
+    </Card>
+  );
+}
+
 function BioLinkSection({ business }: { business: BusinessDetail }) {
   const bioLink = business.bioLink;
   if (!bioLink) return null;
@@ -236,7 +261,7 @@ function BioLinkSection({ business }: { business: BusinessDetail }) {
         {bioLink.links.map((link) => (
           <a
             key={`${link.label}-${link.url}`}
-            href={link.url}
+            href={linkHref(link.type, link.url)}
             target="_blank"
             rel="noreferrer"
             className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 text-sm font-semibold transition-colors hover:bg-accent"
@@ -246,6 +271,13 @@ function BioLinkSection({ business }: { business: BusinessDetail }) {
           </a>
         ))}
       </div>
+      <Link
+        href={`/bio/${business.slug}`}
+        className="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
+      >
+        مشاهده صفحه بیولینک
+        <ExternalLink className="size-4" aria-hidden />
+      </Link>
     </Card>
   );
 }
@@ -288,7 +320,7 @@ function ContactSection({ business }: { business: BusinessDetail }) {
   const card = business.card;
   if (!card) return null;
 
-  const hasContact = card.phone || card.whatsapp || card.website || card.address;
+  const hasContact = card.phone || card.whatsapp || card.website || card.email || card.address;
   if (!hasContact) return null;
 
   return (
@@ -309,6 +341,9 @@ function ContactSection({ business }: { business: BusinessDetail }) {
         ) : null}
         {card.website ? (
           <ContactRow icon={Globe} label="وب‌سایت" value={card.website} href={card.website} ltr />
+        ) : null}
+        {card.email ? (
+          <ContactRow icon={Mail} label="ایمیل" value={card.email} href={`mailto:${card.email}`} ltr />
         ) : null}
         {card.address ? (
           <div className="rounded-control bg-secondary px-4 py-3">

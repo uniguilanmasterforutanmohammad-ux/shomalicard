@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminLoading } from '@/components/admin-loading';
 
 const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
   TRIALING: 'آزمایشی',
@@ -231,11 +232,7 @@ export default function AdminUsersPage() {
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function LoginRequired({ message }: { message: string }) {

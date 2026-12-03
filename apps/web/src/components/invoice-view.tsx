@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { ArrowRight, Printer } from 'lucide-react';
 import type { InvoiceDetail } from '@/lib/types';
-import { faNumber, formatToman } from '@/lib/utils';
+import { faNumber } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
 
 export function InvoiceView({
   invoice,
@@ -38,10 +39,13 @@ export function InvoiceView({
         <Link href={backHref} className="text-sm text-muted-foreground hover:text-foreground">
           <ArrowRight className="size-4" aria-hidden /> {backLabel}
         </Link>
-        <Button variant="outline" onClick={() => window.print()}>
-          <Printer className="size-4" aria-hidden />
-          چاپ فاکتور
-        </Button>
+        <div className="flex items-center gap-2">
+          <CurrencyToggle size="sm" />
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer className="size-4" aria-hidden />
+            چاپ فاکتور
+          </Button>
+        </div>
       </div>
 
       <Card className="invoice-sheet space-y-6 p-6 sm:p-8">
@@ -117,8 +121,12 @@ export function InvoiceView({
                       ) : null}
                     </td>
                     <td className="py-3">{faNumber(item.quantity)}</td>
-                    <td className="py-3">{formatToman(item.unitPriceToman)}</td>
-                    <td className="py-3">{formatToman(item.totalToman)}</td>
+                    <td className="py-3">
+                      <Money amount={item.unitPriceToman} />
+                    </td>
+                    <td className="py-3">
+                      <Money amount={item.totalToman} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -128,20 +136,32 @@ export function InvoiceView({
 
         <section className="flex flex-col items-end gap-1 border-t border-border pt-4 text-sm">
           <p className="text-muted-foreground">
-            جمع کل: <span className="text-foreground">{formatToman(invoice.subtotalToman)}</span>
+            جمع کل:{' '}
+            <span className="text-foreground">
+              <Money amount={invoice.subtotalToman} />
+            </span>
           </p>
           {invoice.discountToman > 0 ? (
             <p className="text-muted-foreground">
-              تخفیف: <span className="text-foreground">{formatToman(invoice.discountToman)}</span>
+              تخفیف:{' '}
+              <span className="text-foreground">
+                <Money amount={invoice.discountToman} />
+              </span>
             </p>
           ) : null}
           {invoice.taxToman > 0 ? (
             <p className="text-muted-foreground">
-              مالیات: <span className="text-foreground">{formatToman(invoice.taxToman)}</span>
+              مالیات:{' '}
+              <span className="text-foreground">
+                <Money amount={invoice.taxToman} />
+              </span>
             </p>
           ) : null}
           <p className="text-base font-bold">
-            مبلغ قابل پرداخت: <span className="text-brand">{formatToman(invoice.totalToman)}</span>
+            مبلغ قابل پرداخت:{' '}
+            <span className="text-brand">
+              <Money amount={invoice.totalToman} />
+            </span>
           </p>
         </section>
 

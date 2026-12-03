@@ -61,6 +61,7 @@ export class DirectoryService {
         city: { select: { name: true, slug: true } },
         category: { select: { name: true, slug: true } },
         card: { select: { headline: true, phone: true, website: true } },
+        bioLink: { select: { isActive: true } },
         media: { where: { kind: 'LOGO' }, take: 1, select: { objectKey: true } },
         reviews: { where: { status: 'PUBLISHED' }, select: { rating: true } },
         boosts: {
@@ -111,6 +112,8 @@ export class DirectoryService {
           logoUrl: this.mediaUrl(row.media[0]?.objectKey),
           rating,
           reviewCount,
+          hasCard: true,
+          hasBioLink: Boolean(row.bioLink?.isActive),
           boost: { ladder: boost.ladder, top: boost.topActive },
         },
       };
@@ -147,6 +150,7 @@ export class DirectoryService {
         city: { select: { name: true, slug: true } },
         category: { select: { name: true, slug: true } },
         bioLink: { select: { title: true, bio: true } },
+        card: { select: { isActive: true } },
         media: { where: { kind: 'AVATAR' }, take: 1, select: { objectKey: true } },
         reviews: { where: { status: 'PUBLISHED' }, select: { rating: true } },
         boosts: {
@@ -190,6 +194,8 @@ export class DirectoryService {
           avatarUrl: this.mediaUrl(row.media[0]?.objectKey),
           rating,
           reviewCount,
+          hasCard: Boolean(row.card?.isActive),
+          hasBioLink: true,
           boost: { ladder: boost.ladder, top: boost.topActive },
         },
       };

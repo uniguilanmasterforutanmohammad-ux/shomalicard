@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
 import type { AdminCategory, AdminCity } from '@/lib/types';
 import { ArrowRight } from 'lucide-react';
+import { AdminLoading } from '@/components/admin-loading';
 
 type Tab = 'cities' | 'categories';
 
@@ -429,11 +430,7 @@ function messageOf(error: unknown): string {
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function LoginRequired({ message }: { message: string }) {

@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
 import type { BoostOptions } from '@/lib/types';
-import { faNumber, formatToman } from '@/lib/utils';
+import { faNumber } from '@/lib/utils';
 import { ArrowRight, Trophy } from 'lucide-react';
+import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
 
 const TYPE_LABELS = {
   LADDER: 'نردبان',
@@ -85,7 +86,10 @@ export default function BoostBusinessPage() {
         <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
           <ArrowRight className="size-4" aria-hidden /> بازگشت به داشبورد
         </Link>
-        <h1 className="text-2xl font-extrabold">افزایش بازدید</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-extrabold">افزایش بازدید</h1>
+          <CurrencyToggle size="sm" />
+        </div>
         {options ? (
           <p className="text-sm text-muted-foreground">
             کسب‌وکار «{options.business.name}»
@@ -116,7 +120,7 @@ export default function BoostBusinessPage() {
               </p>
               <p className="text-sm">مدت: {faNumber(options.settings.ladder.durationDays)} روز</p>
               <p className="text-lg font-extrabold text-brand">
-                {formatToman(options.settings.ladder.priceToman)}
+                <Money amount={options.settings.ladder.priceToman} />
               </p>
               <button
                 type="button"
@@ -152,10 +156,10 @@ export default function BoostBusinessPage() {
               </label>
               <p className="text-xs text-muted-foreground">
                 حداکثر {faNumber(options.settings.top.maxDays)} روز · هر روز{' '}
-                {formatToman(options.settings.top.pricePerDayToman)}
+                <Money amount={options.settings.top.pricePerDayToman} />
               </p>
               <p className="text-lg font-extrabold text-brand">
-                {formatToman(options.settings.top.pricePerDayToman * days)}
+                <Money amount={options.settings.top.pricePerDayToman * days} />
               </p>
               <button
                 type="button"

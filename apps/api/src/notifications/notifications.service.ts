@@ -4,6 +4,17 @@ import type { NotificationType, OtpChannel } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailProvider } from './providers/email.provider';
 import { SmsProvider } from './providers/sms.provider';
+import { notificationEmailTemplate } from './templates/notification.template';
+
+const EMAIL_NOTIFICATION_TYPES = new Set<NotificationType>([
+  'PAYMENT_SUCCEEDED',
+  'PAYMENT_FAILED',
+  'BUSINESS_APPROVED',
+  'BUSINESS_REJECTED',
+  'BUSINESS_SUSPENDED',
+  'TICKET_REPLY',
+  'SYSTEM',
+]);
 
 export interface CreateNotificationInput {
   userId: string;
@@ -44,6 +55,23 @@ export class NotificationsService {
         link: input.link ?? null,
       },
     });
+
+    if (EMAIL_NOTIFICATION_TYPES.has(input.type)) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: input.userId },
+        select: { email: true, displayName: true },
+      });
+      if (user?.email) {
+        const template = notificationEmailTemplate({
+          title: input.title,
+          body: input.body,
+          link: input.link,
+          name: user.displayName,
+          webOrigin: this.config.get<string>('WEB_ORIGIN', 'http://localhost:3000'),
+        });
+        await this.sendEmail(user.email, template.subject, template.text, template.html);
+      }
+    }
   }
 
   async notifyAdmins(input: Omit<CreateNotificationInput, 'userId'>): Promise<void> {

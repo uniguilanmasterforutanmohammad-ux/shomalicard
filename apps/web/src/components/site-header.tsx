@@ -24,7 +24,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4">
         <Logo />
         <nav
-          className="hidden items-center gap-1 text-sm text-muted-foreground sm:flex"
+          className="hidden items-center gap-1 text-sm text-muted-foreground xl:flex"
           aria-label="ناوبری اصلی"
         >
           {navItems.map((item) => {
@@ -50,20 +50,6 @@ export function SiteHeader() {
           <HeaderAuth />
         </div>
       </div>
-      <nav
-        className="flex gap-1 overflow-x-auto border-t border-border px-4 py-2 text-sm text-muted-foreground sm:hidden"
-        aria-label="ناوبری موبایل"
-      >
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="shrink-0 rounded-control px-3 py-2 transition-colors hover:bg-accent hover:text-foreground"
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
     </header>
   );
 }

@@ -12,13 +12,15 @@ export function ThemeToggle() {
   useEffect(() => setMounted(true), []);
 
   const isDark = resolvedTheme === 'dark';
+  const label = mounted ? (isDark ? 'روشن کردن تم' : 'تاریک کردن تم') : 'تغییر تم';
+  const title = mounted ? (isDark ? 'تم روشن' : 'تم تاریک') : 'تغییر تم';
 
   return (
     <Button
       variant="outline"
       size="icon"
-      aria-label={isDark ? 'روشن کردن تم' : 'تاریک کردن تم'}
-      title={isDark ? 'تم روشن' : 'تم تاریک'}
+      aria-label={label}
+      title={title}
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
     >
       {!mounted ? (

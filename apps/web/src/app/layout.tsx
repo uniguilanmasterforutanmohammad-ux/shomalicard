@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { SiteBottomNav } from '@/components/site-bottom-nav';
 import { SupportWidget } from '@/components/support-widget';
 import { ThemeProvider } from '@/components/theme-provider';
+import { CurrencyProvider } from '@/components/ui/currency-toggle';
 import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from '@/lib/seo';
 import './globals.css';
 
@@ -82,8 +84,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="fa" dir="rtl" className={vazirmatn.variable} suppressHydrationWarning>
       <body className="min-h-dvh antialiased">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-          {children}
-          <SupportWidget />
+          <CurrencyProvider>
+            {children}
+            <SiteBottomNav />
+            <SupportWidget />
+          </CurrencyProvider>
         </ThemeProvider>
       </body>
     </html>

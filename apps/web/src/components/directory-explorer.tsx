@@ -17,6 +17,39 @@ interface Props {
 
 const DESKTOP_QUERY = '(min-width: 768px)';
 
+function DirectoryActions({ entry }: { entry: DirectoryEntry }) {
+  const showCard = entry.hasCard !== false;
+  const showBio = entry.hasBioLink !== false;
+
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      {showCard ? (
+        <Link
+          href={`/card/${entry.slug}`}
+          className="focus-ring rounded-full border border-border px-4 py-2 text-sm font-semibold transition-colors hover:bg-accent"
+        >
+          کارت ویزیت
+        </Link>
+      ) : null}
+      {showBio ? (
+        <Link
+          href={`/bio/${entry.slug}`}
+          className="focus-ring rounded-full border border-border px-4 py-2 text-sm font-semibold transition-colors hover:bg-accent"
+        >
+          بیولینک
+        </Link>
+      ) : null}
+      <Link
+        href={`/b/${entry.slug}`}
+        className={buttonClasses('default', 'md')}
+      >
+        مشاهده صفحه کامل
+        <ArrowLeft className="size-4" aria-hidden />
+      </Link>
+    </div>
+  );
+}
+
 export function DirectoryExplorer({ entries, variant }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(entries[0]?.id ?? null);
   const [active, setActive] = useState<DirectoryEntry | null>(null);
@@ -207,10 +240,9 @@ function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: P
         </div>
       ) : null}
 
-      <Link href={`/b/${entry.slug}`} className={buttonClasses('default', 'md', 'w-full')}>
-        مشاهده صفحه کامل
-        <ArrowLeft className="size-4" aria-hidden />
-      </Link>
+      <div className="border-t border-border pt-4">
+        <DirectoryActions entry={entry} />
+      </div>
     </Card>
   );
 }
@@ -234,10 +266,7 @@ function DirectoryDialog({
       description={entry?.subtitle ?? undefined}
       footer={
         entry ? (
-          <Link href={`/b/${entry.slug}`} className={buttonClasses('default', 'md', 'w-full')}>
-            مشاهده صفحه کامل
-            <ArrowLeft className="size-4" aria-hidden />
-          </Link>
+          <DirectoryActions entry={entry} />
         ) : undefined
       }
     >

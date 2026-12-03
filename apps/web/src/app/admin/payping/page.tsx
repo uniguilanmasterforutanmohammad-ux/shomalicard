@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminLoading } from '@/components/admin-loading';
 
 const INTERVAL_ORDER: PlanInterval[] = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'YEARLY', 'PAYG'];
 
@@ -303,11 +304,7 @@ function messageOf(error: unknown): string {
 }
 
 function Loading() {
-  return (
-    <div className="card-surface grid min-h-48 place-items-center p-8 text-sm text-muted-foreground">
-      در حال بارگذاری…
-    </div>
-  );
+  return <AdminLoading />;
 }
 
 function LoginRequired({ message }: { message: string }) {
