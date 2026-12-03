@@ -11,7 +11,7 @@ import { Prisma, type InquiryService, type VerificationType } from '@prisma/clie
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { PayPingClient } from '../payping/payping.client';
+import { PayPingClient, isMissingProductError } from '../payping/payping.client';
 import { parseFields, validateInquiryInput } from './inquiry-fields';
 import { InquiryProviderClient } from './inquiry-provider.client';
 import type { UpdateInquiryServiceDto, UpdateVerificationConfigDto } from './dto/verification.dto';
@@ -379,7 +379,14 @@ export class VerificationService {
         let productCode = service.productCode;
         let action: 'created' | 'updated' = 'updated';
         if (productCode) {
-          await this.payping.updateProduct(productCode, payload);
+          try {
+            await this.payping.updateProduct(productCode, payload);
+          } catch (error) {
+            if (!isMissingProductError(error)) throw error;
+            const result = await this.payping.createProduct(payload);
+            productCode = result.code;
+            action = 'created';
+          }
         } else {
           const result = await this.payping.createProduct(payload);
           productCode = result.code;

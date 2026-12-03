@@ -7,7 +7,11 @@ import {
   normalizeBoostSettings,
 } from '../boosts/boost-settings';
 import { PrismaService } from '../prisma/prisma.service';
-import { PayPingClient, type PayPingProductInput } from './payping.client';
+import {
+  PayPingClient,
+  isMissingProductError,
+  type PayPingProductInput,
+} from './payping.client';
 
 const PLAN_INTERVALS: { interval: PlanInterval; label: string }[] = [
   { interval: 'MONTHLY', label: 'یک‌ماهه' },
@@ -247,14 +251,20 @@ export class PayPingSyncService {
 
       let productCode: string;
       let action: 'created' | 'updated';
-      if (existing) {
-        await this.payping.updateProduct(existing.productCode, payload);
-        productCode = existing.productCode;
-        action = 'updated';
-      } else if (legacyCode) {
-        await this.payping.updateProduct(legacyCode, payload);
-        productCode = legacyCode;
-        action = 'updated';
+      const codeToUpdate = existing?.productCode ?? legacyCode;
+      if (codeToUpdate) {
+        try {
+          await this.payping.updateProduct(codeToUpdate, payload);
+          productCode = codeToUpdate;
+          action = 'updated';
+        } catch (error) {
+          // The stored code may belong to another account or a deleted item.
+          // Create a fresh product and replace the stale mapping.
+          if (!isMissingProductError(error)) throw error;
+          const created = await this.payping.createProduct(payload);
+          productCode = created.code;
+          action = 'created';
+        }
       } else {
         const created = await this.payping.createProduct(payload);
         productCode = created.code;

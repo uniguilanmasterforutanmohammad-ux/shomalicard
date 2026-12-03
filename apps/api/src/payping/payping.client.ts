@@ -237,10 +237,32 @@ function payPingMessage(payload: unknown): string | null {
   if (errors && errors.length > 0) return errors.join('؛ ');
   if (detail && PERSIAN_PATTERN.test(detail)) return detail;
   if (problem.title && PERSIAN_PATTERN.test(problem.title)) return problem.title;
+  // Product endpoints return a map of code -> message, e.g.
+  // { "8LhG": "آیتم‌مالی با این کد موجود نمی‌باشد" }.
+  for (const value of Object.values(payload as Record<string, unknown>)) {
+    if (typeof value === 'string' && value.trim() && PERSIAN_PATTERN.test(value)) {
+      return value.trim();
+    }
+  }
   return null;
 }
 
 function isAlreadyVerified(payload: unknown): boolean {
   if (!payload || typeof payload !== 'object') return false;
   return (payload as PayPingProblem).metaData?.code === 110;
+}
+
+/**
+ * True when PayPing rejected an update because the stored product code no
+ * longer exists in this account (stale mapping, changed token, deleted item).
+ * Callers should fall back to creating a fresh product.
+ */
+export function isMissingProductError(error: unknown): boolean {
+  if (!(error instanceof BadGatewayException)) return false;
+  const response = error.getResponse();
+  const message =
+    typeof response === 'string'
+      ? response
+      : ((response as { message?: unknown })?.message ?? '');
+  return /موجود نمی‌باشد|not found|does not exist/i.test(String(message));
 }
