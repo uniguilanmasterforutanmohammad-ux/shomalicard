@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { SiteFooter } from '@/components/site-footer';
-import { SiteHeader } from '@/components/site-header';
+import { AdminShell } from '@/components/admin-shell';
 
 export const metadata: Metadata = {
   title: 'پنل مدیریت',
@@ -9,11 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl px-4 py-8">{children}</main>
-      <SiteFooter />
-    </>
-  );
+  return <AdminShell>{children}</AdminShell>;
 }

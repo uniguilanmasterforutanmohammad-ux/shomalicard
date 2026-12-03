@@ -1,7 +1,7 @@
 import { Injectable, type MessageEvent, type OnModuleDestroy } from '@nestjs/common';
 import { Observable, Subject, filter } from 'rxjs';
 
-export type ChatEventType = 'message' | 'read' | 'typing' | 'presence' | 'ping';
+export type ChatEventType = 'message' | 'read' | 'typing' | 'presence' | 'status' | 'ping';
 export type ChatAudience = 'conversation' | 'admins' | 'users';
 
 export interface ChatEvent {

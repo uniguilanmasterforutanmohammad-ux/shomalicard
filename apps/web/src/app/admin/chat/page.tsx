@@ -9,6 +9,8 @@ import type { AdminChatConversation, AdminChatList, ChatMessage } from '@/lib/ty
 import { useSession } from '@/lib/use-session';
 import { ArrowRight } from 'lucide-react';
 import { faNumber } from '@/lib/utils';
+import { Alert } from '@/components/ui/alert';
+import { ChatMessage as ChatBubble, ChatThread } from '@/components/ui/chat-message';
 
 export default function AdminChatPage() {
   const session = useSession();
@@ -19,13 +21,13 @@ export default function AdminChatPage() {
   const [detail, setDetail] = useState<AdminChatConversation | null>(null);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [userTyping, setUserTyping] = useState(false);
   const [streamState, setStreamState] = useState<ChatStreamState>('connecting');
   const selectedIdRef = useRef<string | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const lastTypingSentRef = useRef(0);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
@@ -104,6 +106,18 @@ export default function AdminChatPage() {
                 : previous,
             );
           }
+          return;
+        }
+        if (event.type === 'status') {
+          const payload = event.payload as { status?: 'OPEN' | 'CLOSED'; closedAt?: string | null };
+          if (payload.status) {
+            setDetail((previous) =>
+              previous && previous.id === event.conversationId
+                ? { ...previous, status: payload.status!, closedAt: payload.closedAt ?? null }
+                : previous,
+            );
+            void loadList().catch(() => undefined);
+          }
         }
       },
       setStreamState,
@@ -141,11 +155,6 @@ export default function AdminChatPage() {
     };
   }, [selectedId, query]);
 
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [detail?.messages.length, userTyping]);
-
   function handleInput(value: string) {
     setInput(value);
     if (!selectedId || !value.trim()) return;
@@ -175,6 +184,23 @@ export default function AdminChatPage() {
       setError(sendError instanceof ApiError ? sendError.message : 'ارسال پیام ناموفق بود.');
     } finally {
       setSending(false);
+    }
+  }
+
+  async function closeConversation() {
+    if (!selectedId || closing) return;
+    setClosing(true);
+    setError(null);
+    try {
+      const result = await api.adminCloseChatConversation(selectedId);
+      setDetail((previous) =>
+        previous ? { ...previous, status: 'CLOSED', closedAt: result.closedAt } : previous,
+      );
+      void loadList().catch(() => undefined);
+    } catch (closeError) {
+      setError(closeError instanceof ApiError ? closeError.message : 'بستن گفتگو ناموفق بود.');
+    } finally {
+      setClosing(false);
     }
   }
 
@@ -250,9 +276,9 @@ export default function AdminChatPage() {
       </header>
 
       {error ? (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <Alert variant="destructive" title="خطا">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
@@ -357,34 +383,50 @@ export default function AdminChatPage() {
                 <span className="text-xs text-muted-foreground">
                   {detail.online ? 'آنلاین' : 'آفلاین'}
                 </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      detail.status === 'CLOSED'
+                        ? 'bg-destructive/10 text-destructive'
+                        : 'bg-success/10 text-success'
+                    }`}
+                  >
+                    {detail.status === 'CLOSED' ? 'بسته‌شده' : 'باز'}
+                  </span>
+                  {detail.status === 'OPEN' ? (
+                    <button
+                      type="button"
+                      onClick={closeConversation}
+                      disabled={closing}
+                      className="focus-ring rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition hover:border-destructive/40 hover:text-destructive disabled:opacity-60"
+                    >
+                      {closing ? 'در حال بستن…' : 'بستن گفتگو'}
+                    </button>
+                  ) : null}
+                </div>
               </header>
 
-              <div ref={scrollRef} className="flex-1 space-y-2 overflow-y-auto p-4">
+              <ChatThread className="flex-1 p-4">
                 {detail.messages.length === 0 ? (
                   <p className="py-8 text-center text-xs text-muted-foreground">
                     هنوز پیامی رد و بدل نشده است.
                   </p>
                 ) : (
                   detail.messages.map((message) => (
-                    <div
+                    <ChatBubble
                       key={message.id}
-                      className={`max-w-[85%] space-y-1 rounded-2xl px-3 py-2 text-sm ${
+                      role={message.senderRole === 'ADMIN' ? 'user' : 'assistant'}
+                      name={
                         message.senderRole === 'ADMIN'
-                          ? 'ms-auto bg-primary text-primary-foreground'
-                          : 'bg-secondary'
-                      }`}
+                          ? 'پشتیبانی'
+                          : message.senderRole === 'SYSTEM'
+                            ? 'سیستم'
+                            : (detail.user.displayName ?? 'کاربر')
+                      }
+                      time={new Date(message.createdAt)}
                     >
-                      <p className="whitespace-pre-wrap leading-6">{message.body}</p>
-                      <p
-                        className={`text-xs ${
-                          message.senderRole === 'ADMIN'
-                            ? 'text-primary-foreground/70'
-                            : 'text-muted-foreground'
-                        }`}
-                      >
-                        {formatTicketDate(message.createdAt)}
-                      </p>
-                    </div>
+                      {message.body}
+                    </ChatBubble>
                   ))
                 )}
                 {userTyping ? (
@@ -392,31 +434,39 @@ export default function AdminChatPage() {
                     کاربر در حال نوشتن…
                   </div>
                 ) : null}
-              </div>
+              </ChatThread>
 
-              <form onSubmit={send} className="flex items-end gap-2 border-t border-border p-3">
-                <textarea
-                  value={input}
-                  onChange={(event) => handleInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      event.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                  rows={1}
-                  maxLength={2000}
-                  placeholder="پاسخ خود را بنویسید…"
-                  className="focus-ring max-h-24 min-h-9 flex-1 resize-none rounded-control border-line border-border bg-card px-3 py-2 text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !input.trim()}
-                  className="focus-ring rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
-                >
-                  {sending ? '…' : 'ارسال'}
-                </button>
-              </form>
+              {detail.status === 'CLOSED' ? (
+                <div className="border-t border-border p-3">
+                  <Alert variant="warning" title="این گفتگو بسته شده است">
+                    با ارسال پیام جدید از سوی کاربر، گفتگو دوباره باز می‌شود.
+                  </Alert>
+                </div>
+              ) : (
+                <form onSubmit={send} className="flex items-end gap-2 border-t border-border p-3">
+                  <textarea
+                    value={input}
+                    onChange={(event) => handleInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    rows={1}
+                    maxLength={2000}
+                    placeholder="پاسخ خود را بنویسید…"
+                    className="focus-ring max-h-24 min-h-9 flex-1 resize-none rounded-control border-line border-border bg-card px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !input.trim()}
+                    className="focus-ring rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+                  >
+                    {sending ? '…' : 'ارسال'}
+                  </button>
+                </form>
+              )}
             </div>
           )}
         </section>

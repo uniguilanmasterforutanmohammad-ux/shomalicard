@@ -21,6 +21,8 @@ import type {
 } from '@/lib/types';
 import { useSession } from '@/lib/use-session';
 import { ArrowRight } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
+import { ChatMessage as ChatBubble } from '@/components/ui/chat-message';
 
 const PRIORITIES = Object.keys(TICKET_PRIORITY_LABELS) as TicketPriority[];
 type Filter = 'ALL' | TicketStatus;
@@ -361,28 +363,21 @@ export default function AdminTicketsPage() {
 
               <div className="flex-1 space-y-3 p-5">
                 {detail.messages.map((item) => (
-                  <article
-                    key={item.id}
-                    className={`max-w-[85%] space-y-1 rounded-2xl border px-4 py-3 ${
-                      item.isInternal
-                        ? 'border-warning/40 bg-warning/10'
-                        : item.authorRole === 'ADMIN'
-                          ? 'border-brand/40 bg-brand/10'
-                          : 'border-border bg-secondary'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                      <span className="font-bold">
-                        {item.isInternal
-                          ? 'یادداشت داخلی'
-                          : item.authorRole === 'ADMIN'
-                            ? 'پشتیبانی'
-                            : 'کاربر'}
-                      </span>
-                      <span>{formatTicketDate(item.createdAt)}</span>
-                    </div>
-                    <p className="whitespace-pre-wrap text-sm leading-7">{item.body}</p>
-                  </article>
+                  <div key={item.id}>
+                    {item.isInternal ? (
+                      <Alert variant="warning" title="یادداشت داخلی">
+                        {item.body}
+                      </Alert>
+                    ) : (
+                      <ChatBubble
+                        role={item.authorRole === 'ADMIN' ? 'user' : 'assistant'}
+                        name={item.authorRole === 'ADMIN' ? 'پشتیبانی' : 'کاربر'}
+                        time={new Date(item.createdAt)}
+                      >
+                        {item.body}
+                      </ChatBubble>
+                    )}
+                  </div>
                 ))}
               </div>
 

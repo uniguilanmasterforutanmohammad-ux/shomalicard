@@ -21,6 +21,7 @@ import type {
 } from '@/lib/types';
 import { useSession } from '@/lib/use-session';
 import { ArrowRight } from 'lucide-react';
+import { ChatMessage as ChatBubble } from '@/components/ui/chat-message';
 
 const CATEGORIES = Object.keys(TICKET_CATEGORY_LABELS) as TicketCategory[];
 const PRIORITIES = Object.keys(TICKET_PRIORITY_LABELS) as TicketPriority[];
@@ -365,24 +366,14 @@ export default function SupportPage() {
 
               <div className="flex-1 space-y-3 p-5">
                 {detail.messages.map((item) => (
-                  <article
+                  <ChatBubble
                     key={item.id}
-                    className={`max-w-[85%] space-y-1 rounded-2xl border px-4 py-3 ${
-                      item.authorRole === 'ADMIN'
-                        ? 'border-brand/40 bg-brand/10'
-                        : 'ms-auto border-border bg-secondary'
-                    }`}
+                    role={item.authorRole === 'ADMIN' ? 'assistant' : 'user'}
+                    name={item.authorRole === 'ADMIN' ? 'پشتیبانی' : 'شما'}
+                    time={new Date(item.createdAt)}
                   >
-                    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                      <span className="font-bold">
-                        {item.authorRole === 'ADMIN'
-                          ? 'پشتیبانی'
-                          : item.author?.displayName || 'شما'}
-                      </span>
-                      <span>{formatTicketDate(item.createdAt)}</span>
-                    </div>
-                    <p className="whitespace-pre-wrap text-sm leading-7">{item.body}</p>
-                  </article>
+                    {item.body}
+                  </ChatBubble>
                 ))}
               </div>
 

@@ -63,7 +63,7 @@ export function SupportWidget() {
   }
 
   return (
-    <div className="fixed bottom-5 start-5 z-50 flex flex-col items-start gap-3">
+    <div className="fixed bottom-24 start-5 z-50 flex flex-col items-start gap-3 xl:bottom-5">
       {open ? (
         <section className="card-surface flex max-h-[80vh] w-[22rem] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden shadow-overlay">
           <header className="flex items-start justify-between gap-2 border-b border-border bg-secondary/60 px-4 py-3">

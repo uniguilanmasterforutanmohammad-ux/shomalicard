@@ -70,7 +70,13 @@ describe('ChatService', () => {
     });
     expect(tx.chatConversation.update).toHaveBeenCalledWith({
       where: { id: 'conv-1' },
-      data: { lastMessageAt: message.createdAt, lastMessagePreview: 'Hello' },
+      data: {
+        lastMessageAt: message.createdAt,
+        lastMessagePreview: 'Hello',
+        status: 'OPEN',
+        closedAt: null,
+        closedById: null,
+      },
     });
     expect(events.publish).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'message', conversationId: 'conv-1', userId: 'user-1' }),
@@ -167,5 +173,35 @@ describe('ChatService', () => {
     prisma.chatConversation.findUnique.mockResolvedValue(null);
 
     await expect(service.getForAdmin('missing')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('lets an admin close a conversation and broadcasts the status', async () => {
+    const { service, prisma, tx, events } = createService();
+    prisma.chatConversation.findUnique.mockResolvedValue({
+      id: 'conv-1',
+      userId: 'user-1',
+      status: 'OPEN',
+    });
+    const closedAt = new Date();
+    tx.chatConversation.update.mockResolvedValue({ closedAt });
+    tx.chatMessage.create.mockResolvedValue({
+      id: 'sys-1',
+      body: 'گفتگو توسط پشتیبانی بسته شد.',
+      senderRole: 'SYSTEM',
+      createdAt: closedAt,
+      sender: null,
+    });
+
+    const result = await service.closeByAdmin('admin-1', 'conv-1');
+
+    expect(result).toEqual({ status: 'CLOSED', closedAt });
+    expect(tx.chatConversation.update).toHaveBeenCalledWith({
+      where: { id: 'conv-1' },
+      data: { status: 'CLOSED', closedAt: expect.any(Date), closedById: 'admin-1' },
+      select: { closedAt: true },
+    });
+    expect(events.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'status', conversationId: 'conv-1' }),
+    );
   });
 });

@@ -75,4 +75,10 @@ export class AdminChatController {
   async typing(@Param('id') id: string): Promise<void> {
     await this.chat.setAdminTyping(id);
   }
+
+  @Post('conversations/:id/close')
+  @ApiOperation({ summary: 'Close / end a live chat conversation' })
+  close(@CurrentUser('id') adminId: string, @Param('id') id: string) {
+    return this.chat.closeByAdmin(adminId, id);
+  }
 }

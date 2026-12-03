@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { openChatStream, type ChatStreamState } from '@/lib/chat-stream';
-import { formatTicketDate } from '@/lib/tickets';
 import type { ChatConversation, ChatMessage, ChatStatus } from '@/lib/types';
 import { useSession } from '@/lib/use-session';
+import { ChatMessage as ChatBubble, ChatThread } from '@/components/ui/chat-message';
 
 interface LiveChatPanelProps {
   className?: string;
@@ -30,7 +30,6 @@ export function LiveChatPanel({
   const conversationIdRef = useRef<string | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const lastTypingSentRef = useRef(0);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     conversationIdRef.current = conversation?.id ?? null;
@@ -98,6 +97,17 @@ export function LiveChatPanel({
             const online = payload.online;
             setStatus((previous) => (previous ? { ...previous, online } : previous));
           }
+          return;
+        }
+        if (event.type === 'status') {
+          const payload = event.payload as { status?: 'OPEN' | 'CLOSED'; closedAt?: string | null };
+          if (payload.status) {
+            setConversation((previous) =>
+              previous
+                ? { ...previous, status: payload.status!, closedAt: payload.closedAt ?? null }
+                : previous,
+            );
+          }
         }
       },
       setStreamState,
@@ -109,11 +119,6 @@ export function LiveChatPanel({
       if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
     };
   }, [session.status, showAdminTyping]);
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [conversation?.messages.length, adminTyping]);
 
   function handleInput(value: string) {
     setInput(value);
@@ -199,7 +204,7 @@ export function LiveChatPanel({
         </div>
       ) : null}
 
-      <div ref={scrollRef} className="flex-1 space-y-2 overflow-y-auto p-3">
+      <ChatThread className="flex-1 p-3">
         {!conversation ? (
           <p className="py-8 text-center text-xs text-muted-foreground">در حال دریافت گفتگو…</p>
         ) : messages.length === 0 ? (
@@ -211,25 +216,14 @@ export function LiveChatPanel({
           </div>
         ) : (
           messages.map((message) => (
-            <div
+            <ChatBubble
               key={message.id}
-              className={`max-w-[85%] space-y-1 rounded-2xl px-3 py-2 text-sm ${
-                message.senderRole === 'USER'
-                  ? 'ms-auto bg-primary text-primary-foreground'
-                  : 'bg-secondary'
-              }`}
+              role={message.senderRole === 'USER' ? 'user' : 'assistant'}
+              name={message.senderRole === 'ADMIN' ? 'پشتیبانی' : 'سیستم'}
+              time={new Date(message.createdAt)}
             >
-              <p className="whitespace-pre-wrap leading-6">{message.body}</p>
-              <p
-                className={`text-xs ${
-                  message.senderRole === 'USER'
-                    ? 'text-primary-foreground/70'
-                    : 'text-muted-foreground'
-                }`}
-              >
-                {formatTicketDate(message.createdAt)}
-              </p>
-            </div>
+              {message.body}
+            </ChatBubble>
           ))
         )}
         {adminTyping ? (
@@ -237,10 +231,15 @@ export function LiveChatPanel({
             پشتیبانی در حال نوشتن…
           </div>
         ) : null}
-      </div>
+      </ChatThread>
 
       {seen ? (
         <p className="px-3 pb-1 text-start text-xs text-muted-foreground">خوانده شد ✓</p>
+      ) : null}
+      {conversation?.status === 'CLOSED' ? (
+        <p className="px-3 pb-1 text-xs text-warning">
+          این گفتگو توسط پشتیبانی بسته شده است؛ ارسال پیام جدید آن را دوباره باز می‌کند.
+        </p>
       ) : null}
       {error ? <p className="px-3 pb-1 text-xs text-destructive">{error}</p> : null}
 

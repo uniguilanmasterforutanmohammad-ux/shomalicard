@@ -1,0 +1,141 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  CalendarClock,
+  CreditCard,
+  ExternalLink,
+  FolderTree,
+  LayoutDashboard,
+  LayoutGrid,
+  MessageSquare,
+  ReceiptText,
+  RefreshCw,
+  Rocket,
+  Star,
+  ShieldCheck,
+  Ticket,
+  UserCog,
+  Users,
+} from 'lucide-react';
+import { Logo } from '@/components/logo';
+import { NotificationBell } from '@/components/notification-bell';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { BottomNav, type BottomNavItem } from '@/components/ui/bottom-nav';
+import { Sidebar, SidebarGroup, SidebarItem } from '@/components/ui/sidebar';
+
+type NavItem = {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+const navGroups: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'مدیریت',
+    items: [
+      { href: '/admin', label: 'خانه', icon: LayoutDashboard },
+      { href: '/admin/businesses', label: 'کسب‌وکارها', icon: BriefcaseBusiness },
+      { href: '/admin/users', label: 'کاربران', icon: UserCog },
+      { href: '/admin/reviews', label: 'نظرات', icon: Star },
+      { href: '/admin/catalog', label: 'شهرها و دسته‌بندی‌ها', icon: FolderTree },
+      { href: '/admin/inquiries', label: 'استعلام‌ها', icon: ShieldCheck },
+    ],
+  },
+  {
+    title: 'پشتیبانی',
+    items: [
+      { href: '/admin/chat', label: 'چت زنده', icon: MessageSquare },
+      { href: '/admin/tickets', label: 'تیکت‌ها', icon: Ticket },
+    ],
+  },
+  {
+    title: 'مالی و اشتراک',
+    items: [
+      { href: '/admin/plans', label: 'طرح‌ها', icon: CreditCard },
+      { href: '/admin/subscriptions', label: 'اشتراک حساب‌ها', icon: CalendarClock },
+      { href: '/admin/boosts', label: 'افزایش بازدید', icon: Rocket },
+      { href: '/admin/payping', label: 'پی‌پینگ', icon: RefreshCw },
+      { href: '/admin/invoices', label: 'فاکتورها', icon: ReceiptText },
+    ],
+  },
+];
+
+const bottomItems: BottomNavItem[] = [
+  { value: 'home', label: 'خانه', icon: LayoutDashboard, href: '/admin' },
+  { value: 'businesses', label: 'کسب‌وکارها', icon: BriefcaseBusiness, href: '/admin/businesses' },
+  { value: 'users', label: 'کاربران', icon: Users, href: '/admin/users' },
+  { value: 'tickets', label: 'تیکت‌ها', icon: Ticket, href: '/admin/tickets' },
+  { value: 'all', label: 'همه بخش‌ها', icon: LayoutGrid, href: '/admin#sections' },
+];
+
+function isActive(pathname: string, href: string) {
+  if (href === '/admin') return pathname === '/admin';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function AdminShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const activeBottom =
+    bottomItems.find((item) => item.value !== 'all' && item.href && isActive(pathname, item.href))
+      ?.value ?? 'all';
+
+  return (
+    <div className="min-h-dvh bg-background text-foreground">
+      <div className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur xl:hidden">
+        <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <Logo />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <ThemeToggle />
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-auto flex w-full max-w-6xl gap-8 px-4 pt-6 xl:py-10">
+        <Sidebar
+          className="sticky top-6 hidden h-fit shrink-0 xl:flex"
+          header={<Logo />}
+          footer={
+            <div className="space-y-1">
+              <div className="mb-2 flex items-center justify-between gap-2 px-2.5">
+                <span className="text-xs text-muted-foreground">تم نمایش</span>
+                <div className="flex items-center gap-2">
+                  <ThemeToggle />
+                </div>
+              </div>
+              <SidebarItem icon={ArrowRight} label="داشبورد" href="/dashboard" />
+              <SidebarItem icon={ExternalLink} label="مشاهده سایت" href="/" />
+            </div>
+          }
+        >
+          {navGroups.map((group) => (
+            <SidebarGroup key={group.title} title={group.title}>
+              {group.items.map((item) => (
+                <SidebarItem
+                  key={item.href}
+                  icon={item.icon}
+                  label={item.label}
+                  href={item.href}
+                  active={isActive(pathname, item.href)}
+                />
+              ))}
+            </SidebarGroup>
+          ))}
+        </Sidebar>
+
+        <main className="min-w-0 flex-1">
+          <div className="mb-4 hidden items-center justify-end gap-2 xl:flex">
+            <NotificationBell />
+          </div>
+          {children}
+        </main>
+      </div>
+
+      <BottomNav className="xl:hidden" items={bottomItems} value={activeBottom} labels="always" />
+    </div>
+  );
+}

@@ -45,6 +45,8 @@ export class ChatService {
       lastMessagePreview: conversation.lastMessagePreview,
       userLastReadAt: conversation.userLastReadAt,
       adminLastReadAt: conversation.adminLastReadAt,
+      status: conversation.status,
+      closedAt: conversation.closedAt,
       messages: [...conversation.messages].reverse(),
     };
   }
@@ -59,7 +61,13 @@ export class ChatService {
       });
       await tx.chatConversation.update({
         where: { id: conversation.id },
-        data: { lastMessageAt: created.createdAt, lastMessagePreview: preview(text) },
+        data: {
+          lastMessageAt: created.createdAt,
+          lastMessagePreview: preview(text),
+          status: 'OPEN',
+          closedAt: null,
+          closedById: null,
+        },
       });
       return created;
     });
@@ -183,6 +191,8 @@ export class ChatService {
       lastMessageAt: conversation.lastMessageAt,
       unreadCount: unreadMap.get(conversation.id) ?? 0,
       online: this.events.isUserOnline(conversation.userId),
+      status: conversation.status,
+      closedAt: conversation.closedAt,
     }));
 
     return {
@@ -212,6 +222,8 @@ export class ChatService {
       userLastReadAt: conversation.userLastReadAt,
       adminLastReadAt: conversation.adminLastReadAt,
       online: this.events.isUserOnline(conversation.userId),
+      status: conversation.status,
+      closedAt: conversation.closedAt,
       messages: [...conversation.messages].reverse(),
     };
   }
@@ -290,6 +302,56 @@ export class ChatService {
       payload: { role: 'ADMIN', readAt },
     });
     return { readAt };
+  }
+
+  async closeByAdmin(adminId: string, id: string) {
+    const conversation = await this.prisma.chatConversation.findUnique({
+      where: { id },
+      select: { id: true, userId: true, status: true, closedAt: true },
+    });
+    if (!conversation) throw this.notFound();
+
+    if (conversation.status === 'CLOSED') {
+      return { status: 'CLOSED' as const, closedAt: conversation.closedAt };
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.chatConversation.update({
+        where: { id },
+        data: { status: 'CLOSED', closedAt: new Date(), closedById: adminId },
+        select: { closedAt: true },
+      });
+      const message = await tx.chatMessage.create({
+        data: {
+          conversationId: id,
+          senderRole: 'SYSTEM',
+          body: 'گفتگو توسط پشتیبانی بسته شد.',
+        },
+        select: messageSelect,
+      });
+      await tx.chatConversation.update({
+        where: { id },
+        data: { lastMessageAt: message.createdAt, lastMessagePreview: preview(message.body) },
+      });
+      return { closedAt: updated.closedAt, message };
+    });
+
+    this.events.publish({
+      type: 'message',
+      audience: 'conversation',
+      userId: conversation.userId,
+      conversationId: id,
+      payload: result.message,
+    });
+    this.events.publish({
+      type: 'status',
+      audience: 'conversation',
+      userId: conversation.userId,
+      conversationId: id,
+      payload: { status: 'CLOSED', closedAt: result.closedAt },
+    });
+
+    return { status: 'CLOSED' as const, closedAt: result.closedAt };
   }
 
   async setAdminTyping(id: string): Promise<void> {
