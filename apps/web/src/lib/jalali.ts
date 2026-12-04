@@ -8,7 +8,10 @@ export type JalaliDate = { jy: number; jm: number; jd: number };
 const div = (a: number, b: number) => Math.trunc(a / b);
 const mod = (a: number, b: number) => a - Math.trunc(a / b) * b;
 
-const BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+const BREAKS = [
+  -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394,
+  2456, 3178,
+];
 
 function jalCal(jy: number) {
   const bl = BREAKS.length;
@@ -36,7 +39,11 @@ function jalCal(jy: number) {
 }
 
 function g2d(gy: number, gm: number, gd: number) {
-  let d = div((gy + div(gm - 8, 6) + 100100) * 1461, 4) + div(153 * mod(gm + 9, 12) + 2, 5) + gd - 34840408;
+  let d =
+    div((gy + div(gm - 8, 6) + 100100) * 1461, 4) +
+    div(153 * mod(gm + 9, 12) + 2, 5) +
+    gd -
+    34840408;
   d = d - div(div(gy + 100100 + div(gm - 8, 6), 100) * 3, 4) + 752;
   return d;
 }
@@ -92,16 +99,37 @@ export function jalaliMonthLength(jy: number, jm: number) {
   return isLeapJalaliYear(jy) ? 30 : 29;
 }
 
-export const JALALI_MONTHS = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
-export const JALALI_WEEKDAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
-export const JALALI_WEEKDAYS_SHORT = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
+export const JALALI_MONTHS = [
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
+];
+export const JALALI_WEEKDAYS = [
+  'شنبه',
+  'یکشنبه',
+  'دوشنبه',
+  'سه‌شنبه',
+  'چهارشنبه',
+  'پنجشنبه',
+  'جمعه',
+];
+export const JALALI_WEEKDAYS_SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
 /** 0 = شنبه … 6 = جمعه */
 export function jalaliWeekday(date: Date) {
   return (date.getDay() + 1) % 7;
 }
 
-const FA = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
+const FA = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 const faDigits = (n: number | string) => String(n).replace(/\d/g, (d) => FA[Number(d)]);
 
 /** «چهارشنبه، ۲۵ شهریور ۱۴۰۵» */
@@ -109,11 +137,11 @@ export function formatJalali(date: Date, opts: { weekday?: boolean; year?: boole
   const { jy, jm, jd } = toJalali(date);
   const parts = [`${faDigits(jd)} ${JALALI_MONTHS[jm - 1]}`];
   if (opts.year !== false) parts[0] += ` ${faDigits(jy)}`;
-  return (opts.weekday ? `${JALALI_WEEKDAYS[jalaliWeekday(date)]}، ` : "") + parts.join(" ");
+  return (opts.weekday ? `${JALALI_WEEKDAYS[jalaliWeekday(date)]}، ` : '') + parts.join(' ');
 }
 
 /** Numeric form «۱۴۰۵/۰۶/۲۵» */
 export function formatJalaliNumeric(date: Date) {
   const { jy, jm, jd } = toJalali(date);
-  return faDigits(`${jy}/${String(jm).padStart(2, "0")}/${String(jd).padStart(2, "0")}`);
+  return faDigits(`${jy}/${String(jm).padStart(2, '0')}/${String(jd).padStart(2, '0')}`);
 }

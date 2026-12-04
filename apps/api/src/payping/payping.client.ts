@@ -265,8 +265,6 @@ export function isMissingProductError(error: unknown): boolean {
   if (!(error instanceof BadGatewayException)) return false;
   const response = error.getResponse();
   const message =
-    typeof response === 'string'
-      ? response
-      : ((response as { message?: unknown })?.message ?? '');
+    typeof response === 'string' ? response : ((response as { message?: unknown })?.message ?? '');
   return /موجود نمی‌باشد|not found|does not exist/i.test(String(message));
 }

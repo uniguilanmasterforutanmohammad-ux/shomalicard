@@ -7,11 +7,7 @@ import {
   normalizeBoostSettings,
 } from '../boosts/boost-settings';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  PayPingClient,
-  isMissingProductError,
-  type PayPingProductInput,
-} from './payping.client';
+import { PayPingClient, isMissingProductError, type PayPingProductInput } from './payping.client';
 
 const PLAN_INTERVALS: { interval: PlanInterval; label: string }[] = [
   { interval: 'MONTHLY', label: 'یک‌ماهه' },

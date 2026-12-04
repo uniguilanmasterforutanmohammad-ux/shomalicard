@@ -16,7 +16,10 @@ import { Money } from '@/components/ui/currency-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { VerificationCatalog, VerificationRequest, VerificationType } from '@/lib/types';
 
-const TYPE_META: Record<VerificationType, { title: string; icon: typeof BadgeCheck; tone: string }> = {
+const TYPE_META: Record<
+  VerificationType,
+  { title: string; icon: typeof BadgeCheck; tone: string }
+> = {
   WHITE_TICK: { title: 'تیک سفید', icon: BadgeCheck, tone: 'text-brand' },
   BLUE_TICK: { title: 'تیک آبی', icon: Sparkles, tone: 'text-sky-500' },
 };
@@ -105,7 +108,9 @@ export default function VerificationsPage() {
             return (
               <Card key={config.type} className="flex flex-col gap-4 p-5">
                 <div className="flex items-start gap-3">
-                  <span className={`grid size-11 place-items-center rounded-full bg-secondary ${meta.tone}`}>
+                  <span
+                    className={`grid size-11 place-items-center rounded-full bg-secondary ${meta.tone}`}
+                  >
                     <Icon className="size-5" aria-hidden />
                   </span>
                   <div className="min-w-0">
@@ -145,7 +150,10 @@ export default function VerificationsPage() {
         {!requests ? (
           <Skeleton className="h-32" />
         ) : requests.length === 0 ? (
-          <EmptyState title="هنوز درخواستی ندارید" description="یکی از نشان‌های بالا را شروع کنید." />
+          <EmptyState
+            title="هنوز درخواستی ندارید"
+            description="یکی از نشان‌های بالا را شروع کنید."
+          />
         ) : (
           <DataTable
             rows={requests.map((request) => ({
@@ -162,7 +170,10 @@ export default function VerificationsPage() {
                 key: 'type',
                 header: 'نوع',
                 cell: (row) => (
-                  <Link href={`/dashboard/verifications/${row.id}`} className="font-semibold hover:text-brand">
+                  <Link
+                    href={`/dashboard/verifications/${row.id}`}
+                    className="font-semibold hover:text-brand"
+                  >
                     {row.type}
                   </Link>
                 ),

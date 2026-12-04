@@ -343,7 +343,13 @@ function ContactSection({ business }: { business: BusinessDetail }) {
           <ContactRow icon={Globe} label="وب‌سایت" value={card.website} href={card.website} ltr />
         ) : null}
         {card.email ? (
-          <ContactRow icon={Mail} label="ایمیل" value={card.email} href={`mailto:${card.email}`} ltr />
+          <ContactRow
+            icon={Mail}
+            label="ایمیل"
+            value={card.email}
+            href={`mailto:${card.email}`}
+            ltr
+          />
         ) : null}
         {card.address ? (
           <div className="rounded-control bg-secondary px-4 py-3">

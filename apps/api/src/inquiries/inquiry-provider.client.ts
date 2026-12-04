@@ -19,13 +19,15 @@ export class InquiryProviderClient {
   private readonly zohalToken: string | null;
 
   constructor(config: ConfigService) {
-    this.apiIrBase = (
-      config.get<string>('API_IR_BASE_URL') ?? 'https://s.api.ir'
-    ).replace(/\/+$/, '');
+    this.apiIrBase = (config.get<string>('API_IR_BASE_URL') ?? 'https://s.api.ir').replace(
+      /\/+$/,
+      '',
+    );
     this.apiIrToken = config.get<string>('API_KEY_API.IR')?.trim() || null;
-    this.zohalBase = (
-      config.get<string>('ZOHAL_BASE_URL') ?? 'https://service.zohal.io'
-    ).replace(/\/+$/, '');
+    this.zohalBase = (config.get<string>('ZOHAL_BASE_URL') ?? 'https://service.zohal.io').replace(
+      /\/+$/,
+      '',
+    );
     this.zohalToken = config.get<string>('ZOHAL_TOKEN')?.trim() || null;
   }
 
@@ -43,9 +45,7 @@ export class InquiryProviderClient {
       throw new BadGatewayException({
         code: 'INQUIRY_PROVIDER_NOT_CONFIGURED',
         message:
-          provider === 'API_IR'
-            ? 'کلید API.ir پیکربندی نشده است.'
-            : 'توکن زحل پیکربندی نشده است.',
+          provider === 'API_IR' ? 'کلید API.ir پیکربندی نشده است.' : 'توکن زحل پیکربندی نشده است.',
       });
     }
 
@@ -62,7 +62,8 @@ export class InquiryProviderClient {
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'ارتباط با سرویس استعلام برقرار نشد.';
+      const message =
+        error instanceof Error ? error.message : 'ارتباط با سرویس استعلام برقرار نشد.';
       this.logger.warn(`Inquiry request failed (${provider}/${code}): ${message}`);
       return { ok: false, data: null, error: message, status: 0, failureKind: 'TECHNICAL' };
     }

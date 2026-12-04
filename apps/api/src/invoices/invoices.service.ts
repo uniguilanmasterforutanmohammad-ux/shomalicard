@@ -268,7 +268,11 @@ export class InvoicesService {
           })
         : null;
       const typeLabel =
-        request?.type === 'BLUE_TICK' ? 'تیک آبی' : request?.type === 'WHITE_TICK' ? 'تیک سفید' : 'احراز هویت';
+        request?.type === 'BLUE_TICK'
+          ? 'تیک آبی'
+          : request?.type === 'WHITE_TICK'
+            ? 'تیک سفید'
+            : 'احراز هویت';
       const steps = request?.steps ?? [];
       return {
         title: `احراز هویت — ${typeLabel}`,

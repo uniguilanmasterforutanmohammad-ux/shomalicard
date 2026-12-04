@@ -4,5 +4,7 @@ dist
 coverage
 pnpm-lock.yaml
 apps/api/prisma/migrations
+apps/web/next-env.d.ts
+*.tsbuildinfo
 **/AGENTS.md
 .env*

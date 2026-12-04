@@ -11,11 +11,7 @@ import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import type {
-  AdminInquiryService,
-  AdminVerificationConfig,
-  VerificationType,
-} from '@/lib/types';
+import type { AdminInquiryService, AdminVerificationConfig, VerificationType } from '@/lib/types';
 
 const TYPE_LABELS: Record<VerificationType, string> = {
   WHITE_TICK: 'تیک سفید',
@@ -43,7 +39,10 @@ export default function AdminInquiriesPage() {
     setPrices(Object.fromEntries(serviceList.map((item) => [item.id, String(item.priceToman)])));
     setDraftConfigs(
       Object.fromEntries(
-        configList.map((config) => [config.type, config.steps.map((step) => step.inquiryServiceId)]),
+        configList.map((config) => [
+          config.type,
+          config.steps.map((step) => step.inquiryServiceId),
+        ]),
       ),
     );
   }, []);

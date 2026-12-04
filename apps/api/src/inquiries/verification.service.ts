@@ -530,11 +530,20 @@ export class VerificationService {
     let created = 0;
     let updated = 0;
     let failed = 0;
-    const items: { id: string; title: string; action: string; productCode: string | null; message?: string }[] = [];
+    const items: {
+      id: string;
+      title: string;
+      action: string;
+      productCode: string | null;
+      message?: string;
+    }[] = [];
 
     for (const service of services) {
       const payload = {
-        title: (service.title.startsWith('استعلام') ? service.title : `استعلام ${service.title}`).slice(0, 100),
+        title: (service.title.startsWith('استعلام')
+          ? service.title
+          : `استعلام ${service.title}`
+        ).slice(0, 100),
         description: service.description,
         amount: service.priceToman,
         defineAmountByUser: false,

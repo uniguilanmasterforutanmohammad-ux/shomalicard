@@ -59,7 +59,11 @@ export default async function BusinessCardPage({ params }: PageProps) {
             <div className="flex items-center gap-4">
               <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-surface border-4 border-card bg-secondary text-2xl font-bold text-brand">
                 {logo ? (
-                  <img src={logo} alt={`لوگوی ${business.name}`} className="size-full object-cover" />
+                  <img
+                    src={logo}
+                    alt={`لوگوی ${business.name}`}
+                    className="size-full object-cover"
+                  />
                 ) : (
                   business.name.slice(0, 1)
                 )}

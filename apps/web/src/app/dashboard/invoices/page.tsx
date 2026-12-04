@@ -82,9 +82,7 @@ export default function MyInvoicesPage() {
       key: 'number',
       header: 'شماره',
       sortable: true,
-      cell: (row) => (
-        <span dir="ltr">{row.number}</span>
-      ),
+      cell: (row) => <span dir="ltr">{row.number}</span>,
     },
     {
       key: 'status',

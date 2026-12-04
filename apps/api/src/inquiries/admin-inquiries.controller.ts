@@ -2,10 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { VerificationType } from '@prisma/client';
 import { Roles } from '../common/decorators/roles.decorator';
-import {
-  UpdateInquiryServiceDto,
-  UpdateVerificationConfigDto,
-} from './dto/verification.dto';
+import { UpdateInquiryServiceDto, UpdateVerificationConfigDto } from './dto/verification.dto';
 import { VerificationService } from './verification.service';
 
 @ApiTags('admin')
@@ -41,10 +38,7 @@ export class AdminInquiriesController {
 
   @Put('configs/:type')
   @ApiOperation({ summary: 'Replace the ordered steps of a tick configuration' })
-  updateConfig(
-    @Param('type') type: VerificationType,
-    @Body() dto: UpdateVerificationConfigDto,
-  ) {
+  updateConfig(@Param('type') type: VerificationType, @Body() dto: UpdateVerificationConfigDto) {
     return this.verifications.adminUpdateConfig(type, dto);
   }
 }

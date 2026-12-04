@@ -130,9 +130,7 @@ export default function AdminInvoicesPage() {
     {
       key: 'purpose',
       header: 'نوع',
-      cell: (row) => (
-        <Badge className="rounded-full bg-secondary px-2 py-0.5">{row.purpose}</Badge>
-      ),
+      cell: (row) => <Badge className="rounded-full bg-secondary px-2 py-0.5">{row.purpose}</Badge>,
     },
     {
       key: 'status',

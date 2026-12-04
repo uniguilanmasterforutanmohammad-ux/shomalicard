@@ -481,9 +481,7 @@ export default function AdminUserDetailPage() {
                         <li key={result.id} className="py-2 text-xs first:pt-0 last:pb-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-medium">{result.inquiryService.title}</span>
-                            <span
-                              className={result.success ? 'text-success' : 'text-destructive'}
-                            >
+                            <span className={result.success ? 'text-success' : 'text-destructive'}>
                               {result.success ? 'موفق' : 'ناموفق'}
                             </span>
                           </div>

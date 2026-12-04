@@ -14,7 +14,12 @@ export const metadata: Metadata = {
 
 const links: SocialLink[] = [
   { network: 'phone', href: 'tel:+989000000000', handle: '۰۹۰۰ ۰۰۰ ۰۰۰۰', label: 'تلفن پشتیبانی' },
-  { network: 'email', href: 'mailto:hello@shomalicard.ir', handle: 'hello@shomalicard.ir', label: 'ایمیل' },
+  {
+    network: 'email',
+    href: 'mailto:hello@shomalicard.ir',
+    handle: 'hello@shomalicard.ir',
+    label: 'ایمیل',
+  },
   { network: 'telegram', href: 'https://t.me/shomalicard', handle: '@shomalicard' },
   { network: 'instagram', href: 'https://instagram.com/shomalicard', handle: '@shomalicard' },
   { network: 'whatsapp', href: 'https://wa.me/989000000000', handle: '۰۹۰۰ ۰۰۰ ۰۰۰۰' },

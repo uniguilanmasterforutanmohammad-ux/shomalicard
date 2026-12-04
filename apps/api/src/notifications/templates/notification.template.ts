@@ -1,10 +1,6 @@
 const FONT = "Tahoma, 'Segoe UI', Arial, sans-serif";
 const esc = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const BRAND = { name: 'شمالی‌کارد', color: '#18181b' };
 

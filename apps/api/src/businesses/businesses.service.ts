@@ -481,12 +481,8 @@ export class BusinessesService {
       ...(input?.email !== undefined ? { email: input.email } : {}),
       ...(input?.address !== undefined ? { address: input.address } : {}),
       ...(input?.bankName !== undefined ? { bankName: input.bankName } : {}),
-      ...(input?.bankCardNumber !== undefined
-        ? { bankCardNumber: input.bankCardNumber }
-        : {}),
-      ...(input?.bankCardHolder !== undefined
-        ? { bankCardHolder: input.bankCardHolder }
-        : {}),
+      ...(input?.bankCardNumber !== undefined ? { bankCardNumber: input.bankCardNumber } : {}),
+      ...(input?.bankCardHolder !== undefined ? { bankCardHolder: input.bankCardHolder } : {}),
       ...(input?.bankSheba !== undefined ? { bankSheba: input.bankSheba } : {}),
       ...(input?.socialLinks !== undefined
         ? { socialLinks: input.socialLinks as unknown as Prisma.InputJsonValue }

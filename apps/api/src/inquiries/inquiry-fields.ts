@@ -93,9 +93,7 @@ export function parseFields(value: Prisma.JsonValue): InquiryField[] {
       type: (item.type as InquiryFieldType) ?? 'text',
       required: item.required !== false,
       placeholder: typeof item.placeholder === 'string' ? item.placeholder : undefined,
-      options: Array.isArray(item.options)
-        ? (item.options as InquiryFieldOption[])
-        : undefined,
+      options: Array.isArray(item.options) ? (item.options as InquiryFieldOption[]) : undefined,
     };
     if (parsed.key.length > 0) result.push(parsed);
   }
@@ -103,7 +101,9 @@ export function parseFields(value: Prisma.JsonValue): InquiryField[] {
 }
 
 function isEmpty(value: unknown): boolean {
-  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+  return (
+    value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+  );
 }
 
 function normalizeValue(field: InquiryField, raw: unknown): unknown {

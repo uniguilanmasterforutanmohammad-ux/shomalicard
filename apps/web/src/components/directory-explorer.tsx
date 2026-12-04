@@ -39,10 +39,7 @@ function DirectoryActions({ entry }: { entry: DirectoryEntry }) {
           بیولینک
         </Link>
       ) : null}
-      <Link
-        href={`/b/${entry.slug}`}
-        className={buttonClasses('default', 'md')}
-      >
+      <Link href={`/b/${entry.slug}`} className={buttonClasses('default', 'md')}>
         مشاهده صفحه کامل
         <ArrowLeft className="size-4" aria-hidden />
       </Link>
@@ -264,11 +261,7 @@ function DirectoryDialog({
       }}
       title={entry?.title}
       description={entry?.subtitle ?? undefined}
-      footer={
-        entry ? (
-          <DirectoryActions entry={entry} />
-        ) : undefined
-      }
+      footer={entry ? <DirectoryActions entry={entry} /> : undefined}
     >
       {entry ? <DirectoryDialogBody entry={entry} variant={variant} /> : null}
     </Dialog>

@@ -1030,18 +1030,8 @@ export interface ChatStreamEvent {
 
 export type VerificationType = 'WHITE_TICK' | 'BLUE_TICK';
 export type VerificationStatus =
-  | 'DRAFT'
-  | 'AWAITING_PAYMENT'
-  | 'PAID'
-  | 'PROCESSING'
-  | 'COMPLETED'
-  | 'FAILED';
-export type VerificationStepStatus =
-  | 'PENDING'
-  | 'PROCESSING'
-  | 'COMPLETED'
-  | 'FAILED'
-  | 'SKIPPED';
+  'DRAFT' | 'AWAITING_PAYMENT' | 'PAID' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+export type VerificationStepStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
 export type InquiryProvider = 'API_IR' | 'ZOHAL';
 
 export interface InquiryFieldOption {

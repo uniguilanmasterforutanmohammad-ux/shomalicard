@@ -82,7 +82,9 @@ function createService(request = buildRequest()) {
     },
     $transaction: vi.fn().mockResolvedValue([]),
   };
-  const payments = { checkoutVerification: vi.fn().mockResolvedValue({ gatewayUrl: 'https://pay' }) };
+  const payments = {
+    checkoutVerification: vi.fn().mockResolvedValue({ gatewayUrl: 'https://pay' }),
+  };
   const service = new VerificationService(
     prisma as never,
     {} as never,

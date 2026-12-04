@@ -332,7 +332,12 @@ export function VerificationFlow({
                 <li key={step.id} className="rounded-control border border-border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">{step.service.title}</span>
-                    <span className={cn('inline-flex items-center gap-1 text-xs font-semibold', meta.tone)}>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 text-xs font-semibold',
+                        meta.tone,
+                      )}
+                    >
                       {step.status === 'COMPLETED' ? (
                         <CheckCircle2 className="size-4" aria-hidden />
                       ) : step.status === 'FAILED' ? (
@@ -477,7 +482,9 @@ function FieldInput({
         placeholder={field.placeholder}
         inputMode={field.type === 'number' ? 'numeric' : undefined}
       />
-      {locked ? <span className="text-xs text-muted-foreground">این شماره از حساب شما خوانده شده است.</span> : null}
+      {locked ? (
+        <span className="text-xs text-muted-foreground">این شماره از حساب شما خوانده شده است.</span>
+      ) : null}
     </label>
   );
 }
