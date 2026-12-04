@@ -81,6 +81,8 @@ services:
         condition: service_healthy
     volumes:
       - apilogs:/app/apps/api/logs
+      - backups:/app/apps/api/backups
+      - ${BACKUP_DRIVE_PATH:-/mnt/backup/shomalicard}:/backups-drive
     expose:
       - '3001'
 
@@ -112,3 +114,4 @@ volumes:
   redisdata:
   miniodata:
   apilogs:
+  backups:

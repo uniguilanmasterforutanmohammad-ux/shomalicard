@@ -20,6 +20,10 @@ import type {
   AdminUserList,
   AdminUserSummary,
   AuditLogList,
+  BackupItem,
+  BackupSettings,
+  BackupSource,
+  BackupStatus,
   AnalyticsOverview,
   BoostOptions,
   BoostSettings,
@@ -160,6 +164,37 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
   }
 
   return payload as T;
+}
+
+async function requestBlob(path: string, retry = true): Promise<Blob> {
+  const headers = new Headers();
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  if (response.status === 401 && retry) {
+    await refreshSessionRequest();
+    return requestBlob(path, false);
+  }
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      message?: string;
+      code?: string;
+    } | null;
+    throw new ApiError(
+      payload?.message ?? 'دانلود ناموفق بود.',
+      response.status,
+      payload?.code,
+      payload,
+    );
+  }
+
+  return response.blob();
 }
 
 export const api = {
@@ -409,6 +444,42 @@ export const api = {
     if (params.to) query.set('to', params.to);
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return request<AuditLogList>(`/admin/logs${suffix}`);
+  },
+  adminBackupStatus() {
+    return request<BackupStatus>('/admin/backup/status');
+  },
+  adminBackups() {
+    return request<BackupItem[]>('/admin/backup');
+  },
+  adminBackupSettings() {
+    return request<BackupSettings>('/admin/backup/settings');
+  },
+  adminUpdateBackupSettings(input: BackupSettings) {
+    return request<BackupSettings>('/admin/backup/settings', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+  adminCreateBackup(input: { copyToDrive?: boolean } = {}) {
+    return request<{ id: string; size: number; sources: BackupSource[] }>('/admin/backup', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  adminDeleteBackup(id: string, source: BackupSource) {
+    return request<{ deleted: string }>(
+      `/admin/backup/${encodeURIComponent(id)}?source=${source}`,
+      { method: 'DELETE' },
+    );
+  },
+  adminRestoreBackup(id: string, source: BackupSource, confirmation: string) {
+    return request<{ restored: string; safetyBackup: string; objects: number }>(
+      `/admin/backup/${encodeURIComponent(id)}/restore`,
+      { method: 'POST', body: JSON.stringify({ source, confirmation }) },
+    );
+  },
+  adminDownloadBackup(id: string, source: BackupSource) {
+    return requestBlob(`/admin/backup/${encodeURIComponent(id)}/download?source=${source}`);
   },
   adminUser(id: string) {
     return request<AdminUserDetail>(`/admin/users/${id}`);

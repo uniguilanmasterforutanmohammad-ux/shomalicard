@@ -627,6 +627,41 @@ export interface AuditLogList {
   pageSize: number;
 }
 
+export type BackupSource = 'local' | 'drive';
+
+export interface BackupItem {
+  id: string;
+  size: number;
+  createdAt: string;
+  hasChecksum: boolean;
+  sources: BackupSource[];
+}
+
+export interface BackupSettings {
+  enabled: boolean;
+  hour: number;
+}
+
+export interface BackupStatus {
+  backupDir: string;
+  driveDir: string;
+  driveEnabled: boolean;
+  driveAvailable: boolean;
+  keepLocal: number;
+  keepDrive: number;
+  timeZone: string;
+  auto: BackupSettings;
+  lastRun: {
+    id: string;
+    size: number;
+    createdAt: string;
+    objects: number;
+    sources: BackupSource[];
+  } | null;
+  count: number;
+  totalSize: number;
+}
+
 export interface AdminUserDetail {
   user: Omit<
     AdminUserSummary,

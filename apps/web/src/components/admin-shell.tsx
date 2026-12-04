@@ -7,6 +7,7 @@ import {
   BriefcaseBusiness,
   CalendarClock,
   CreditCard,
+  Database,
   ExternalLink,
   FolderTree,
   LayoutDashboard,
@@ -45,6 +46,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { href: '/admin/catalog', label: 'شهرها و دسته‌بندی‌ها', icon: FolderTree },
       { href: '/admin/inquiries', label: 'استعلام‌ها', icon: ShieldCheck },
       { href: '/admin/logs', label: 'لاگ‌ها', icon: ScrollText },
+      { href: '/admin/backup', label: 'بکاپ', icon: Database },
     ],
   },
   {

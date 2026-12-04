@@ -92,6 +92,7 @@ services:
         condition: service_healthy
     volumes:
       - apilogs:/app/apps/api/logs
+      - backups:/app/apps/api/backups
     expose:
       - '3001'
 
@@ -129,3 +130,4 @@ volumes:
   redisdata:
   miniodata:
   apilogs:
+  backups:

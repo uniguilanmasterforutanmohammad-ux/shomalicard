@@ -2,11 +2,14 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Readable } from 'node:stream';
 
 export interface PresignedUpload {
   uploadUrl: string;
@@ -84,6 +87,36 @@ export class StorageService {
   async delete(key: string): Promise<void> {
     const { client, bucket } = this.requireClient();
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
+
+  async listAll(prefix = ''): Promise<{ key: string; size?: number }[]> {
+    const { client, bucket } = this.requireClient();
+    const items: { key: string; size?: number }[] = [];
+    let token: string | undefined;
+    do {
+      const page = await client.send(
+        new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+      );
+      for (const item of page.Contents ?? []) {
+        if (item.Key) items.push({ key: item.Key, size: item.Size });
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return items;
+  }
+
+  async download(key: string): Promise<Readable> {
+    const { client, bucket } = this.requireClient();
+    const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!result.Body) throw new Error(`Empty object body for ${key}`);
+    return result.Body as Readable;
+  }
+
+  async upload(key: string, body: Readable | Buffer, contentType?: string): Promise<void> {
+    const { client, bucket } = this.requireClient();
+    await client.send(
+      new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+    );
   }
 
   publicUrlFor(key: string): string | null {

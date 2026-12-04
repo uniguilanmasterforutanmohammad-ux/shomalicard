@@ -12,7 +12,7 @@ RUN pnpm --filter @shomalicard/api prisma:generate \
  && pnpm --filter @shomalicard/api build
 
 FROM node:24-alpine AS runner
-RUN corepack enable && apk add --no-cache openssl libc6-compat
+RUN corepack enable && apk add --no-cache openssl libc6-compat postgresql-client
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules

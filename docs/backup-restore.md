@@ -1,5 +1,31 @@
 # Backup, Restore & Audit Logs
 
+## Admin panel (`/admin/backup`)
+
+Admins can manage backups without shell access:
+
+- **ساخت بکاپ** — dumps PostgreSQL, archives every MinIO object and writes a
+  manifest with checksums, then copies the archive to the storage drive when
+  `BACKUP_DRIVE_ENABLED=true` and the drive is mounted.
+- **لیست / دانلود / حذف** — local and drive copies are merged per archive.
+- **ریستور** — requires typing `RESTORE`; a safety backup is taken first.
+- **بکاپ خودکار** — enable/disable and pick the daily hour. The scheduler runs
+  inside the API process (`BACKUP_TIMEZONE`, default `Asia/Tehran`).
+
+Panel backups are written to the `backups` docker volume
+(`/app/apps/api/backups`) and optionally to `/backups-drive`.
+
+Before the panel will copy to the drive, create the marker file on the mounted
+disk so an unmounted path is never filled:
+
+```bash
+mkdir -p /mnt/backup/shomalicard
+touch /mnt/backup/shomalicard/.shomalicard-drive
+```
+
+> Use either the in-app scheduler or the host cron, not both, to avoid
+> duplicate archives.
+
 ## What a full-site backup contains
 
 `scripts/site-backup.sh` writes one compressed archive per run:

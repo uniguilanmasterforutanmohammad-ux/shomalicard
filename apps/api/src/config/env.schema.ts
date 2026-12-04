@@ -71,6 +71,19 @@ export const envSchema = z.object({
   // mirrors entries as JSONL files (one file per day) when set.
   AUDIT_LOG_ENABLED: z.enum(['true', 'false']).default('true'),
   AUDIT_LOG_DIR: optionalString,
+
+  // Full-site backups performed from the admin panel.
+  BACKUP_DIR: optionalString,
+  BACKUP_DRIVE_DIR: optionalString,
+  BACKUP_DRIVE_ENABLED: z.enum(['true', 'false']).default('false'),
+  BACKUP_KEEP: optionalPositiveInt,
+  BACKUP_DRIVE_KEEP: optionalPositiveInt,
+  BACKUP_TIMEZONE: optionalString,
+  BACKUP_AUTO_ENABLED: z.enum(['true', 'false']).default('false'),
+  BACKUP_AUTO_HOUR: z.preprocess(
+    (value) => (value === '' || value === null || value === undefined ? undefined : value),
+    z.coerce.number().int().min(0).max(23).optional(),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -16,7 +16,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 const PAGE_SIZE = 50;
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
@@ -51,9 +58,7 @@ export default function AdminLogsPage() {
         );
         setError(null);
       } catch (loadError) {
-        setError(
-          loadError instanceof ApiError ? loadError.message : 'دریافت لاگ‌ها ناموفق بود.',
-        );
+        setError(loadError instanceof ApiError ? loadError.message : 'دریافت لاگ‌ها ناموفق بود.');
       }
     },
     [method, status, search],
