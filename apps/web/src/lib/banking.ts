@@ -1,6 +1,3 @@
-// سازگاری با کدهای قدیمی؛ منبع اصلی توابع در `@/lib/utils` است.
-export { dayBucket, fa, timeAgo } from './utils';
-
 import { en } from './utils';
 
 /** Persian/Arabic digits to Latin, keeping only the digits. */

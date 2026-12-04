@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { DirectoryFiltersForm } from '@/components/directory-filters';
 import { DirectoryExplorer } from '@/components/directory-explorer';
 import { EmptyState } from '@/components/empty-state';
-import { Pagination } from '@/components/pagination';
+import { Pagination } from '@/components/ui/pagination';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -138,7 +138,7 @@ export default async function BusinessCardsPage({
           basePath="/directory/business-cards"
           params={{ q: params.q, city: params.city, category: params.category, sort }}
           page={data?.meta.page ?? page}
-          totalPages={data?.meta.totalPages ?? 1}
+          total={data?.meta.totalPages ?? 1}
         />
       </main>
       <SiteFooter />

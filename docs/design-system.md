@@ -34,7 +34,8 @@
 - `apps/web/src/components/ui/` — کامپوننت‌های پایه‌ی بومی‌شده
   (`button`, `input`, `card`, `badge`, `alert`, `empty-state`, `skeleton`).
 - `apps/web/src/lib/utils.ts` — `cn`, `fa`, `en`, `faNumber`, `formatToman`,
-  `faPercent`, `faDecimal`, `faFileSize`, `timeAgo`, `dayBucket`.
+  `faPercent`, `faDecimal`, `timeAgo`, `dayBucket`.
+- `apps/web/src/lib/banking.ts` — نرمال‌سازی کارت/شبا و تشخیص بانک.
 - `apps/web/src/app/globals.css` — تم گرافیت + نسخه‌ی روشن + قواعد پایه.
 - فونت: `apps/web/src/app/fonts/Vazirmatn-Variable.woff2` با `next/font/local`.
 

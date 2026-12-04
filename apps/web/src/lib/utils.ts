@@ -49,13 +49,6 @@ export function faDecimal(value: number, digits = 1): string {
   return fa(value.toFixed(digits)).replace('.', '٫');
 }
 
-/** File size in Persian: 1258291 -> ۱٫۲ مگابایت */
-export function faFileSize(bytes: number): string {
-  if (bytes < 1024) return `${fa(bytes)} بایت`;
-  if (bytes < 1024 ** 2) return `${fa((bytes / 1024).toFixed(0))} کیلوبایت`;
-  return `${fa((bytes / 1024 ** 2).toFixed(1)).replace('.', '٫')} مگابایت`;
-}
-
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

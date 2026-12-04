@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
-import { dayBucket, fa, timeAgo } from '@/lib/persian';
+import { dayBucket, fa, timeAgo } from '@/lib/utils';
 
 export interface InboxNotification {
   id: string;
