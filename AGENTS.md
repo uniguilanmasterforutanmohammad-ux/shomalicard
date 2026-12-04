@@ -1,8 +1,19 @@
 # Repository Guidelines
 
-This repository (`shomalicard`) is currently a fresh scaffold with no source code
-or Git history yet. Update the sections below as the project takes shape so this
-guide stays accurate.
+This repository (`shomalicard`) is a pnpm monorepo with a NestJS API
+(`apps/api`) and a Next.js web app (`apps/web`). Keep the sections below accurate
+as the project evolves.
+
+## Workflow Rules (Hard Rules)
+
+These three rules are explicit and always apply:
+
+1. **Always commit.** Every change must be committed with an appropriate
+   Conventional Commit message. Never leave completed work uncommitted.
+2. **Deploy only on direct command.** Never deploy to the server automatically.
+   Deployment happens only when the user gives an explicit direct command.
+3. **Keep local current.** Always apply the latest changes locally and keep the
+   local checkout up to date (clean working tree, nothing left behind).
 
 ## Project Structure & Module Organization
 
