@@ -605,6 +605,28 @@ export interface AdminUserList {
   pageSize: number;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  requestId: string | null;
+  userId: string | null;
+  userRole: string | null;
+  method: string;
+  path: string;
+  statusCode: number;
+  durationMs: number;
+  ip: string | null;
+  userAgent: string | null;
+  action: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogList {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface AdminUserDetail {
   user: Omit<
     AdminUserSummary,

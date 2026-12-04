@@ -79,6 +79,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+    volumes:
+      - apilogs:/app/apps/api/logs
     expose:
       - '3001'
 
@@ -109,3 +111,4 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
+  apilogs:

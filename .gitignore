@@ -17,6 +17,8 @@ pnpm-debug.log*
 apps/api/prisma/migrations/dev.db*
 uploads/
 tmp/
+/logs/
+apps/api/logs/
 
 # local database dumps
 backups/

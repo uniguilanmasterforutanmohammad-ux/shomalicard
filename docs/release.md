@@ -35,8 +35,11 @@ images over SSH, runs `prisma migrate deploy`, restarts `api`/`web`, waits for
 - Never run `prisma migrate dev`, `prisma migrate reset` or `db push --force-reset`
   against production.
 - Only `prisma migrate deploy` is allowed in production.
-- `scripts/db-backup.sh` writes compressed dumps to `backups/` (gitignored) and
-  a cron job on the server keeps daily dumps in `/root/backups`.
+- `scripts/db-backup.sh` writes compressed dumps to `backups/` (gitignored).
+- `scripts/site-backup.sh` backs up the database, object storage and config as
+  one archive and copies it to the storage drive; see `docs/backup-restore.md`.
+- Restoring is destructive and only runs on an explicit user command via
+  `scripts/site-restore.sh --yes <archive>`.
 
 ## Cleanup
 

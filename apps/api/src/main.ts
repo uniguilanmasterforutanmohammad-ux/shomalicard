@@ -9,6 +9,8 @@ import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from './app.module';
+import { AuditMiddleware } from './audit/audit.middleware';
+import { AuditService } from './audit/audit.service';
 import { validationExceptionFactory } from './common/validation/persian-validation';
 
 async function bootstrap(): Promise<void> {
@@ -30,6 +32,8 @@ async function bootstrap(): Promise<void> {
     response.setHeader('x-request-id', requestId);
     next();
   });
+  const auditMiddleware = new AuditMiddleware(app.get(AuditService));
+  app.use(auditMiddleware.use.bind(auditMiddleware));
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(

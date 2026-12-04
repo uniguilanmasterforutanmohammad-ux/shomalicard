@@ -19,6 +19,7 @@ import type {
   AdminUserDetail,
   AdminUserList,
   AdminUserSummary,
+  AuditLogList,
   AnalyticsOverview,
   BoostOptions,
   BoostSettings,
@@ -384,6 +385,30 @@ export const api = {
     if (params.search) query.set('search', params.search);
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return request<AdminUserList>(`/admin/users${suffix}`);
+  },
+  adminLogs(
+    params: {
+      page?: number;
+      pageSize?: number;
+      method?: string;
+      statusCode?: number;
+      userId?: string;
+      search?: string;
+      from?: string;
+      to?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.method) query.set('method', params.method);
+    if (params.statusCode) query.set('statusCode', String(params.statusCode));
+    if (params.userId) query.set('userId', params.userId);
+    if (params.search) query.set('search', params.search);
+    if (params.from) query.set('from', params.from);
+    if (params.to) query.set('to', params.to);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<AuditLogList>(`/admin/logs${suffix}`);
   },
   adminUser(id: string) {
     return request<AdminUserDetail>(`/admin/users/${id}`);

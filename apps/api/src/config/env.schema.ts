@@ -66,6 +66,11 @@ export const envSchema = z.object({
   // gateway without touching PayPing. Defaults to `fake` outside production
   // and to `payping` in production.
   PAYMENT_PROVIDER: z.enum(['payping', 'fake']).optional(),
+
+  // Persistent audit trail for every HTTP action. `AUDIT_LOG_DIR` additionally
+  // mirrors entries as JSONL files (one file per day) when set.
+  AUDIT_LOG_ENABLED: z.enum(['true', 'false']).default('true'),
+  AUDIT_LOG_DIR: optionalString,
 });
 
 export type Env = z.infer<typeof envSchema>;

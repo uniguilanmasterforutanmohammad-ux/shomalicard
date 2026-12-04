@@ -786,3 +786,25 @@ model InquiryResult {
 
   @@index([userId, createdAt])
 }
+
+/// Persistent audit trail for every HTTP action performed against the site.
+/// `userId` is stored without a foreign key so logs survive account deletion.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  requestId  String?
+  userId     String?
+  userRole   String?
+  method     String
+  path       String
+  statusCode Int
+  durationMs Int
+  ip         String?
+  userAgent  String?
+  action     String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([method, createdAt])
+  @@index([statusCode, createdAt])
+}

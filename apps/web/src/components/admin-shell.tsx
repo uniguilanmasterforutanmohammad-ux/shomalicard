@@ -15,6 +15,7 @@ import {
   ReceiptText,
   RefreshCw,
   Rocket,
+  ScrollText,
   Star,
   ShieldCheck,
   Ticket,
@@ -43,6 +44,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { href: '/admin/reviews', label: 'نظرات', icon: Star },
       { href: '/admin/catalog', label: 'شهرها و دسته‌بندی‌ها', icon: FolderTree },
       { href: '/admin/inquiries', label: 'استعلام‌ها', icon: ShieldCheck },
+      { href: '/admin/logs', label: 'لاگ‌ها', icon: ScrollText },
     ],
   },
   {
