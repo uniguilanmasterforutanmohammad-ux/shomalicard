@@ -68,10 +68,11 @@ OTP lookup, and session expiry.
 1. Client posts an identifier (phone or email) to `auth/otp/request`.
 2. The API normalizes it (`+989…` / lowercase email) and applies Redis limits:
    per-IP hourly, per-identifier hourly, and a resend cooldown.
-3. A 6-digit code is generated with `crypto.randomInt` and stored only as
-   `HMAC-SHA256(challengeId:code, pepper)` in `OtpCode`.
+3. A fallback code is generated with `crypto.randomInt`; the SMS adapter may
+   instead let Melipayamak's OTP service generate it and return the delivered
+   code. Only `HMAC-SHA256(challengeId:code, pepper)` is stored in `OtpCode`.
 4. The code is delivered through the SMS or email adapter. Delivery failure
-   deletes the challenge and clears the cooldown.
+   clears the cooldown and no challenge is persisted.
 5. `auth/otp/verify` checks expiry, attempt count, and hash in constant time,
    consumes the challenge atomically, then upserts the user by phone/email.
 6. A refresh session is created; the access JWT (`sub`, `role`, `sid`) is

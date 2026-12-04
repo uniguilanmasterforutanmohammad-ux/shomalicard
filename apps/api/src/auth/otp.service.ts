@@ -74,25 +74,32 @@ export class OtpService {
     }
 
     const challengeId = randomUUID();
-    const code = randomDigits(OTP_LENGTH);
+    const fallbackCode = randomDigits(OTP_LENGTH);
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
 
-    await this.prisma.otpCode.create({
-      data: {
-        id: challengeId,
-        channel,
-        identifier: value,
-        codeHash: hmacSha256(`${challengeId}:${code}`, this.pepper),
-        purpose: 'LOGIN',
-        maxAttempts,
-        expiresAt,
-      },
-    });
+    // The SMS provider may generate the code itself (Melipayamak OTP service),
+    // so hash whatever code was actually delivered.
+    let code: string;
+    try {
+      code = await this.notifications.sendOtp(channel, value, fallbackCode);
+    } catch (error) {
+      await this.redis.delete(cooldownKey).catch(() => undefined);
+      throw error;
+    }
 
     try {
-      await this.notifications.sendOtp(channel, value, code);
+      await this.prisma.otpCode.create({
+        data: {
+          id: challengeId,
+          channel,
+          identifier: value,
+          codeHash: hmacSha256(`${challengeId}:${code}`, this.pepper),
+          purpose: 'LOGIN',
+          maxAttempts,
+          expiresAt,
+        },
+      });
     } catch (error) {
-      await this.prisma.otpCode.delete({ where: { id: challengeId } }).catch(() => undefined);
       await this.redis.delete(cooldownKey).catch(() => undefined);
       throw error;
     }

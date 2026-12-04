@@ -6,9 +6,9 @@ export class VerifyOtpDto {
   @IsUUID()
   challengeId!: string;
 
-  @ApiProperty({ example: '123456', description: 'The 6-digit code sent to the user.' })
+  @ApiProperty({ example: '123456', description: 'The numeric code sent to the user.' })
   @IsString()
-  @Matches(/^\d{6}$/, { message: 'کد باید دقیقاً ۶ رقم باشد.' })
+  @Matches(/^\d{4,8}$/, { message: 'کد باید بین ۴ تا ۸ رقم باشد.' })
   code!: string;
 
   @ApiPropertyOptional({ example: 'Chrome on macOS' })

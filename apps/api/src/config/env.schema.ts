@@ -33,6 +33,9 @@ export const envSchema = z.object({
   COOKIE_DOMAIN: optionalString,
   COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
 
+  // Melipayamak console OTP service: generates and returns the code itself.
+  MELIPAYAMAK_OTP_TOKEN: optionalString,
+  // Legacy shared/pattern API: sends a caller-supplied code.
   MELIPAYAMAK_SHARED_TOKEN: optionalString,
   MELIPAYAMAK_OTP_BODY_ID: optionalPositiveInt,
 

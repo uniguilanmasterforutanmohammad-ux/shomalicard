@@ -347,9 +347,12 @@ owner.
 
 ## SMS and email providers
 
-- **Melipayamak** (shared API): set `MELIPAYAMAK_SHARED_TOKEN` and
-  `MELIPAYAMAK_OTP_BODY_ID`. The code is sent as `args: [code]` to the configured
-  body ID.
+- **Melipayamak** (console OTP service): set `MELIPAYAMAK_OTP_TOKEN`. The
+  provider generates the code and returns it in the response, so the API stores
+  and verifies the delivered code itself.
+- **Melipayamak** (legacy shared/pattern API): set `MELIPAYAMAK_SHARED_TOKEN`
+  and `MELIPAYAMAK_OTP_BODY_ID`. Used only when `MELIPAYAMAK_OTP_TOKEN` is empty;
+  the locally generated code is sent as `args: [code]`.
 - **Chabokan cloud email** (SMTP): set `CHABOKAN_SMTP_HOST`, `CHABOKAN_SMTP_PORT`,
   `CHABOKAN_SMTP_USER`, `CHABOKAN_SMTP_PASS`. Existing `MAIL_HOST`, `MAIL_PORT`,
   `MAIL_SECURE`, `MAIL_USER`, and `MAIL_PASSWORD` variables are also supported.

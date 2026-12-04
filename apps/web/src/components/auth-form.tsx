@@ -177,16 +177,16 @@ export function AuthForm() {
             </span>
           </div>
 
-          <Field label="کد ۶ رقمی" htmlFor="otp">
+          <Field label="کد تأیید" htmlFor="otp">
             <Input
               id="otp"
               dir="ltr"
               value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 8))}
               inputMode="numeric"
               autoComplete="one-time-code"
               autoFocus
-              placeholder="------"
+              placeholder="-----"
               className="h-14 text-center text-2xl font-bold tracking-[0.5em]"
             />
           </Field>
@@ -198,7 +198,7 @@ export function AuthForm() {
             type="submit"
             size="lg"
             className="w-full"
-            disabled={submitting || code.length !== 6}
+            disabled={submitting || code.length < 4}
           >
             {submitting ? 'در حال بررسی…' : 'ورود به حساب'}
             <ArrowLeft className="size-4" aria-hidden />

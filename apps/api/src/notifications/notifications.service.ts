@@ -35,14 +35,19 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async sendOtp(channel: OtpChannel, identifier: string, code: string): Promise<void> {
+  /**
+   * Delivers a one-time code and returns the code that was actually sent.
+   * SMS may let the provider generate the code, so callers must hash the
+   * returned value rather than the code they generated locally.
+   */
+  async sendOtp(channel: OtpChannel, identifier: string, code: string): Promise<string> {
     if (channel === 'SMS') {
-      await this.sms.sendOtp(identifier, code);
-      return;
+      return this.sms.sendOtp(identifier, code);
     }
 
     const ttlSeconds = this.config.getOrThrow<number>('OTP_TTL_SECONDS');
     await this.email.sendOtp(identifier, code, Math.max(1, Math.round(ttlSeconds / 60)));
+    return code;
   }
 
   async notify(input: CreateNotificationInput): Promise<void> {
