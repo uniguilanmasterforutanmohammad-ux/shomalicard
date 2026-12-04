@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NotificationType, OtpChannel } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { BaleProvider } from './providers/bale.provider';
 import { EmailProvider } from './providers/email.provider';
 import { SmsProvider } from './providers/sms.provider';
 import { notificationEmailTemplate } from './templates/notification.template';
@@ -30,10 +31,20 @@ export class NotificationsService {
 
   constructor(
     private readonly sms: SmsProvider,
+    private readonly bale: BaleProvider,
     private readonly email: EmailProvider,
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
   ) {}
+
+  get baleConfigured(): boolean {
+    return this.bale.configured;
+  }
+
+  /** Delivers a caller-supplied code through the Bale messenger. */
+  async sendOtpViaBale(phone: string, code: string): Promise<void> {
+    await this.bale.sendOtp(phone, code);
+  }
 
   /**
    * Delivers a one-time code and returns the code that was actually sent.

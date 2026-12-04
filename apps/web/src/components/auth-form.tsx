@@ -29,6 +29,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   EMAIL_PROVIDER_NOT_CONFIGURED: 'سرویس ایمیل هنوز پیکربندی نشده است.',
   SMS_SEND_FAILED: 'ارسال پیامک ناموفق بود. دوباره تلاش کنید.',
   EMAIL_SEND_FAILED: 'ارسال ایمیل ناموفق بود. دوباره تلاش کنید.',
+  BALE_SEND_FAILED: 'ارسال کد از طریق بله ناموفق بود. با پیامک دوباره تلاش کنید.',
+  BALE_NOT_CONFIGURED: 'ارسال از طریق بله در دسترس نیست. با پیامک دوباره تلاش کنید.',
 };
 
 function messageFor(error: unknown): string {
@@ -61,21 +63,23 @@ export function AuthForm() {
     return () => clearTimeout(timer);
   }, [resendIn]);
 
-  async function requestCode(event?: FormEvent) {
+  async function requestCode(via: 'auto' | 'sms' = 'auto', event?: FormEvent) {
     event?.preventDefault();
     setError(null);
     setNotice(null);
     setSubmitting(true);
     try {
-      const result = await api.requestOtp(identifier.trim());
+      const result = await api.requestOtp(identifier.trim(), via);
       setChallenge(result);
       setStep('code');
       setCode('');
       setResendIn(result.resendAfterSeconds);
       setNotice(
-        result.channel === 'SMS'
-          ? 'کد تأیید به شماره موبایل شما پیامک شد.'
-          : 'کد تأیید به ایمیل شما ارسال شد.',
+        result.delivery === 'BALE'
+          ? 'کد تأیید از طریق پیام‌رسان بله ارسال شد.'
+          : result.delivery === 'SMS'
+            ? 'کد تأیید به شماره موبایل شما پیامک شد.'
+            : 'کد تأیید به ایمیل شما ارسال شد.',
       );
     } catch (requestError) {
       setError(messageFor(requestError));
@@ -141,7 +145,7 @@ export function AuthForm() {
             })}
           </div>
 
-          <form onSubmit={requestCode} className="space-y-4">
+          <form onSubmit={(event) => requestCode('auto', event)} className="space-y-4">
             <Field label={mode === 'phone' ? 'شماره موبایل' : 'ایمیل'} htmlFor="identifier">
               <Input
                 id="identifier"
@@ -194,6 +198,20 @@ export function AuthForm() {
           {notice ? <Alert variant="success" title={notice} /> : null}
           {error ? <Alert variant="destructive" title={error} /> : null}
 
+          {challenge?.delivery === 'BALE' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="w-full"
+              onClick={() => requestCode('sms')}
+              disabled={submitting}
+            >
+              <Smartphone className="size-4" aria-hidden />
+              ارسال با پیامک
+            </Button>
+          ) : null}
+
           <Button
             type="submit"
             size="lg"
@@ -220,7 +238,7 @@ export function AuthForm() {
             <Button
               variant="link"
               className="h-auto px-0 text-brand"
-              onClick={() => requestCode()}
+              onClick={() => requestCode('auto')}
               disabled={resendIn > 0 || submitting}
             >
               {resendIn > 0 ? `ارسال مجدد تا ${fa(resendIn)} ثانیه` : 'ارسال مجدد کد'}

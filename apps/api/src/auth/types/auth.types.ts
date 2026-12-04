@@ -6,6 +6,12 @@ export interface RequestMeta {
   userAgent?: string;
 }
 
+/** How the user asked to receive the code. */
+export type OtpVia = 'auto' | 'bale' | 'sms';
+
+/** The channel that actually delivered the code. */
+export type OtpDelivery = 'BALE' | 'SMS' | 'EMAIL';
+
 export interface IssuedTokens {
   accessToken: string;
   expiresIn: number;
@@ -17,6 +23,7 @@ export interface IssuedTokens {
 export interface OtpChallenge {
   challengeId: string;
   channel: OtpChannel;
+  delivery: OtpDelivery;
   expiresInSeconds: number;
   resendAfterSeconds: number;
 }

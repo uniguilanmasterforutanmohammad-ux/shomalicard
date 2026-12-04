@@ -1,8 +1,10 @@
 export type OtpChannel = 'SMS' | 'EMAIL';
+export type OtpDelivery = 'BALE' | 'SMS' | 'EMAIL';
 
 export interface OtpChallenge {
   challengeId: string;
   channel: OtpChannel;
+  delivery: OtpDelivery;
   expiresInSeconds: number;
   resendAfterSeconds: number;
 }

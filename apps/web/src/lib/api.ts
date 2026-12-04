@@ -198,10 +198,10 @@ async function requestBlob(path: string, retry = true): Promise<Blob> {
 }
 
 export const api = {
-  requestOtp(identifier: string) {
+  requestOtp(identifier: string, via?: 'auto' | 'bale' | 'sms') {
     return request<OtpChallenge>('/auth/otp/request', {
       method: 'POST',
-      body: JSON.stringify({ identifier }),
+      body: JSON.stringify({ identifier, via }),
     });
   },
   verifyOtp(challengeId: string, code: string) {

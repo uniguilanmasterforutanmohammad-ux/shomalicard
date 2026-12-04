@@ -13,7 +13,7 @@ import { parseIdentifier } from '../common/utils/identifier';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import type { OtpChallenge, RequestMeta } from './types/auth.types';
+import type { OtpChallenge, OtpDelivery, OtpVia, RequestMeta } from './types/auth.types';
 
 const OTP_LENGTH = 6;
 
@@ -26,7 +26,11 @@ export class OtpService {
     private readonly config: ConfigService,
   ) {}
 
-  async request(identifier: string, meta: RequestMeta): Promise<OtpChallenge> {
+  async request(
+    identifier: string,
+    meta: RequestMeta,
+    via: OtpVia = 'auto',
+  ): Promise<OtpChallenge> {
     const { channel, value } = parseIdentifier(identifier);
 
     const cooldownSeconds = this.config.getOrThrow<number>('OTP_RESEND_COOLDOWN_SECONDS');
@@ -48,7 +52,9 @@ export class OtpService {
       }
     }
 
-    const cooldownKey = `otp:cooldown:${channel}:${value}`;
+    // Include the requested delivery so a user who did not receive the Bale
+    // message can immediately ask for an SMS without waiting out the cooldown.
+    const cooldownKey = `otp:cooldown:${channel}:${value}:${via}`;
     const acquired = await this.redis.setIfAbsent(cooldownKey, cooldownSeconds);
     if (!acquired) {
       const retryAfter = Math.max(await this.redis.ttl(cooldownKey), 1);
@@ -79,13 +85,14 @@ export class OtpService {
 
     // The SMS provider may generate the code itself (Melipayamak OTP service),
     // so hash whatever code was actually delivered.
-    let code: string;
+    let delivered: { code: string; delivery: OtpDelivery };
     try {
-      code = await this.notifications.sendOtp(channel, value, fallbackCode);
+      delivered = await this.deliver(channel, value, fallbackCode, via);
     } catch (error) {
       await this.redis.delete(cooldownKey).catch(() => undefined);
       throw error;
     }
+    const { code, delivery } = delivered;
 
     try {
       await this.prisma.otpCode.create({
@@ -107,9 +114,39 @@ export class OtpService {
     return {
       challengeId,
       channel,
+      delivery,
       expiresInSeconds: ttlSeconds,
       resendAfterSeconds: cooldownSeconds,
     };
+  }
+
+  /**
+   * For phone identifiers, try Bale first (unless the user explicitly asked for
+   * SMS) and fall back to SMS when they have not started the bot.
+   */
+  private async deliver(
+    channel: OtpChannel,
+    value: string,
+    fallbackCode: string,
+    via: OtpVia,
+  ): Promise<{ code: string; delivery: OtpDelivery }> {
+    if (channel === 'SMS' && via !== 'sms') {
+      if (this.notifications.baleConfigured) {
+        try {
+          await this.notifications.sendOtpViaBale(value, fallbackCode);
+          return { code: fallbackCode, delivery: 'BALE' };
+        } catch (error) {
+          if (via === 'bale') throw error;
+          // Otherwise fall through to SMS.
+        }
+      } else if (via === 'bale') {
+        // Throws BALE_NOT_CONFIGURED with a clear message.
+        await this.notifications.sendOtpViaBale(value, fallbackCode);
+      }
+    }
+
+    const code = await this.notifications.sendOtp(channel, value, fallbackCode);
+    return { code, delivery: channel === 'SMS' ? 'SMS' : 'EMAIL' };
   }
 
   async verify(challengeId: string, code: string): Promise<User> {

@@ -25,7 +25,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Request a one-time code by SMS or email' })
   requestOtp(@Body() dto: RequestOtpDto, @Req() request: Request) {
-    return this.auth.requestOtp(dto.identifier, this.meta(request));
+    return this.auth.requestOtp(dto.identifier, this.meta(request), dto.via);
   }
 
   @Public()

@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { toPublicUser, type PublicUser } from '../users/user.mapper';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
-import type { AuthResult, OtpChallenge, RequestMeta } from './types/auth.types';
+import type { AuthResult, OtpChallenge, OtpVia, RequestMeta } from './types/auth.types';
 
 @Injectable()
 export class AuthService {
@@ -13,8 +13,8 @@ export class AuthService {
     private readonly prisma: PrismaService,
   ) {}
 
-  requestOtp(identifier: string, meta: RequestMeta): Promise<OtpChallenge> {
-    return this.otp.request(identifier, meta);
+  requestOtp(identifier: string, meta: RequestMeta, via: OtpVia = 'auto'): Promise<OtpChallenge> {
+    return this.otp.request(identifier, meta, via);
   }
 
   async verifyOtp(challengeId: string, code: string, meta: RequestMeta): Promise<AuthResult> {
