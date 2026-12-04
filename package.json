@@ -1,6 +1,6 @@
 {
   "name": "shomalicard",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Business directory and advertising platform (business cards, biolinks, profiles).",
   "packageManager": "pnpm@12.16.1",
