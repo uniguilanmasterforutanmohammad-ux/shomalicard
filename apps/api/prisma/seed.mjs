@@ -447,7 +447,20 @@ const inquiries = [
     provider: 'ZOHAL',
     code: '/api/v0/services/inquiry/national_identity_inquiry',
     title: 'استعلام کد ملی (زحل)',
-    fields: [zohalNationalCode, zohalBirthDate, field('gender', 'جنسیت', 'boolean', false)],
+    fields: [
+      zohalNationalCode,
+      zohalBirthDate,
+      {
+        key: 'gender',
+        label: 'جنسیت',
+        type: 'select',
+        required: true,
+        options: [
+          { value: 'male', label: 'مرد' },
+          { value: 'female', label: 'زن' },
+        ],
+      },
+    ],
   },
   {
     provider: 'ZOHAL',

@@ -421,6 +421,48 @@ function FieldInput({
   }
 
   if (field.type === 'select') {
+    const options = field.options ?? [];
+    const current = typeof value === 'string' ? value : '';
+
+    if (options.length > 0 && options.length <= 3) {
+      return (
+        <fieldset className="space-y-1.5 text-sm">
+          <legend className="font-medium">
+            {field.label}
+            {field.required ? <span className="text-destructive"> *</span> : null}
+          </legend>
+          <div role="radiogroup" aria-label={field.label} className="grid grid-cols-2 gap-2">
+            {options.map((option) => {
+              const selected = current === option.value;
+              return (
+                <label
+                  key={option.value}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer items-center justify-center rounded-control border px-3 text-sm font-medium transition-colors',
+                    selected
+                      ? 'border-brand bg-brand/5 text-brand'
+                      : 'border-border text-foreground hover:bg-secondary',
+                    locked && 'cursor-not-allowed opacity-60',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={field.key}
+                    value={option.value}
+                    checked={selected}
+                    disabled={locked}
+                    onChange={() => onChange(option.value)}
+                    className="sr-only"
+                  />
+                  {option.label}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      );
+    }
+
     return (
       <label className="space-y-1.5 text-sm">
         <span className="font-medium">
@@ -428,13 +470,13 @@ function FieldInput({
           {field.required ? <span className="text-destructive"> *</span> : null}
         </span>
         <select
-          value={typeof value === 'string' ? value : ''}
+          value={current}
           disabled={locked}
           onChange={(event) => onChange(event.target.value)}
           className="h-11 w-full rounded-field border border-input bg-field px-3 text-sm shadow-field focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           <option value="">انتخاب کنید</option>
-          {field.options?.map((option) => (
+          {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
