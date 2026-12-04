@@ -17,6 +17,12 @@ export type InquiryFieldType =
 export interface InquiryFieldOption {
   value: string;
   label: string;
+  /**
+   * Value sent to the provider when this option is selected. Lets a choice
+   * like «مرد/زن» be submitted as a boolean while the UI keeps a readable
+   * label. Falls back to `value` when omitted.
+   */
+  providerValue?: unknown;
 }
 
 export interface InquiryField {
@@ -98,6 +104,19 @@ export function parseFields(value: Prisma.JsonValue): InquiryField[] {
     if (parsed.key.length > 0) result.push(parsed);
   }
   return result;
+}
+
+/**
+ * Resolves the value to send to the provider for a stored field value.
+ * Select fields may declare a `providerValue` per option (e.g. gender
+ * `male -> true`, `female -> false`); everything else passes through.
+ */
+export function providerValueFor(field: InquiryField, value: unknown): unknown {
+  if (field.type === 'select') {
+    const option = field.options?.find((item) => item.value === String(value));
+    if (option && option.providerValue !== undefined) return option.providerValue;
+  }
+  return value;
 }
 
 function isEmpty(value: unknown): boolean {

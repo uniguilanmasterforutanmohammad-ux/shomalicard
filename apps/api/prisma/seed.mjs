@@ -456,8 +456,8 @@ const inquiries = [
         type: 'select',
         required: true,
         options: [
-          { value: 'male', label: 'مرد' },
-          { value: 'female', label: 'زن' },
+          { value: 'male', label: 'مرد', providerValue: true },
+          { value: 'female', label: 'زن', providerValue: false },
         ],
       },
     ],

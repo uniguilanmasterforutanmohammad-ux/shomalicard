@@ -15,6 +15,7 @@ import { PayPingClient, isMissingProductError } from '../payping/payping.client'
 import {
   fieldSemantic,
   parseFields,
+  providerValueFor,
   validateInquiryInput,
   type InquiryField,
 } from './inquiry-fields';
@@ -495,6 +496,58 @@ export class VerificationService {
     }
   }
 
+  /**
+   * Recovers requests stuck in PROCESSING (e.g. the API restarted or a provider
+   * call never settled). A request whose active step has been running longer
+   * than the timeout is marked FAILED as a technical error so the user can
+   * retry for free instead of waiting forever.
+   */
+  async failStaleProcessing(timeoutSeconds: number): Promise<number> {
+    const cutoff = new Date(Date.now() - timeoutSeconds * 1000);
+    const stale = await this.prisma.verificationRequest.findMany({
+      where: { status: 'PROCESSING' },
+      include: {
+        steps: { select: { id: true, status: true, startedAt: true } },
+      },
+    });
+
+    let failed = 0;
+    for (const request of stale) {
+      const startedAt = request.steps.reduce<Date | null>((latest, step) => {
+        if (step.status !== 'PROCESSING' || !step.startedAt) return latest;
+        return !latest || step.startedAt > latest ? step.startedAt : latest;
+      }, null);
+      const reference = startedAt ?? request.updatedAt;
+      if (reference > cutoff) continue;
+
+      if (request.steps.every((step) => step.status === 'COMPLETED')) {
+        await this.prisma.verificationRequest.update({
+          where: { id: request.id },
+          data: { status: 'COMPLETED' },
+        });
+        continue;
+      }
+
+      await this.prisma.$transaction([
+        this.prisma.verificationRequestStep.updateMany({
+          where: { requestId: request.id, status: 'PROCESSING' },
+          data: {
+            status: 'FAILED',
+            failureKind: 'TECHNICAL',
+            error: 'زمان انجام استعلام به پایان رسید. لطفاً دوباره تلاش کنید.',
+            completedAt: new Date(),
+          },
+        }),
+        this.prisma.verificationRequest.update({
+          where: { id: request.id },
+          data: { status: 'FAILED' },
+        }),
+      ]);
+      failed += 1;
+    }
+    return failed;
+  }
+
   // ---- Admin ----
 
   async adminListServices() {
@@ -824,7 +877,7 @@ function normalizeStoredInput(
         }
       }
     }
-    if (value !== undefined) output[field.key] = value;
+    if (value !== undefined) output[field.key] = providerValueFor(field, value);
   }
   return output;
 }

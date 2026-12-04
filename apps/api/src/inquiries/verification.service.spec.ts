@@ -283,3 +283,89 @@ describe('VerificationService.start', () => {
     expect(getMine).toHaveBeenCalledWith('user-1', 'new-request');
   });
 });
+
+describe('VerificationService.failStaleProcessing', () => {
+  function createSweepService(requests: unknown[]) {
+    const prisma = {
+      verificationRequest: {
+        findMany: vi.fn().mockResolvedValue(requests),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      verificationRequestStep: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      $transaction: vi.fn().mockResolvedValue([]),
+    };
+    const service = new VerificationService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    return { service, prisma };
+  }
+
+  it('fails a request whose active step exceeded the timeout', async () => {
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    const { service, prisma } = createSweepService([
+      {
+        id: 'stuck',
+        status: 'PROCESSING',
+        updatedAt: old,
+        steps: [{ id: 's1', status: 'PROCESSING', startedAt: old }],
+      },
+    ]);
+
+    const failed = await service.failStaleProcessing(180);
+
+    expect(failed).toBe(1);
+    expect(prisma.verificationRequestStep.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { requestId: 'stuck', status: 'PROCESSING' },
+        data: expect.objectContaining({ status: 'FAILED', failureKind: 'TECHNICAL' }),
+      }),
+    );
+    expect(prisma.verificationRequest.update).toHaveBeenCalledWith({
+      where: { id: 'stuck' },
+      data: { status: 'FAILED' },
+    });
+  });
+
+  it('leaves a request that is still within the timeout untouched', async () => {
+    const recent = new Date();
+    const { service, prisma } = createSweepService([
+      {
+        id: 'running',
+        status: 'PROCESSING',
+        updatedAt: recent,
+        steps: [{ id: 's1', status: 'PROCESSING', startedAt: recent }],
+      },
+    ]);
+
+    const failed = await service.failStaleProcessing(180);
+
+    expect(failed).toBe(0);
+    expect(prisma.verificationRequest.update).not.toHaveBeenCalled();
+  });
+
+  it('completes a request whose steps all finished before the crash', async () => {
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    const { service, prisma } = createSweepService([
+      {
+        id: 'almost',
+        status: 'PROCESSING',
+        updatedAt: old,
+        steps: [{ id: 's1', status: 'COMPLETED', startedAt: old }],
+      },
+    ]);
+
+    const failed = await service.failStaleProcessing(180);
+
+    expect(failed).toBe(0);
+    expect(prisma.verificationRequest.update).toHaveBeenCalledWith({
+      where: { id: 'almost' },
+      data: { status: 'COMPLETED' },
+    });
+  });
+});

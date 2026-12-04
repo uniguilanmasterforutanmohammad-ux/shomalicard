@@ -29,6 +29,10 @@ export const envSchema = z.object({
   OTP_MAX_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(20),
   OTP_PEPPER: optionalString,
 
+  // A verification request stuck in PROCESSING longer than this (e.g. the API
+  // restarted mid-inquiry) is failed automatically so the user can retry.
+  VERIFICATION_PROCESSING_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(180),
+
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   COOKIE_DOMAIN: optionalString,
   COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
@@ -38,6 +42,10 @@ export const envSchema = z.object({
   // Legacy shared/pattern API: sends a caller-supplied code.
   MELIPAYAMAK_SHARED_TOKEN: optionalString,
   MELIPAYAMAK_OTP_BODY_ID: optionalPositiveInt,
+
+  // Bale Safir messenger: send OTP via Bale first, falling back to SMS.
+  BALE_API_SHOMALICARDBOT: optionalString,
+  BOT_ID: optionalPositiveInt,
 
   CHABOKAN_SMTP_HOST: optionalString,
   CHABOKAN_SMTP_PORT: optionalPositiveInt,
