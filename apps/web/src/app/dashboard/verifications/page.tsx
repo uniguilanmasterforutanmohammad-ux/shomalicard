@@ -33,6 +33,36 @@ const STATUS_LABELS: Record<string, string> = {
   FAILED: 'ناموفق',
 };
 
+function resumeTarget(
+  requests: VerificationRequest[],
+  type: VerificationType,
+): VerificationRequest | null {
+  const list = requests.filter((request) => request.type === type);
+  if (list.length === 0) return null;
+
+  const completed = list.find((request) => request.status === 'COMPLETED');
+  if (completed) return completed;
+
+  const inFlight = list.find(
+    (request) => request.status === 'PAID' || request.status === 'PROCESSING',
+  );
+  if (inFlight) return inFlight;
+
+  const completedValue = (request: VerificationRequest) =>
+    request.steps
+      .filter((step) => step.status === 'COMPLETED')
+      .reduce((sum, step) => sum + step.priceToman, 0);
+  const filledCount = (request: VerificationRequest) =>
+    request.steps.filter((step) => step.input !== null).length;
+
+  return [...list].sort(
+    (a, b) =>
+      completedValue(b) - completedValue(a) ||
+      filledCount(b) - filledCount(a) ||
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  )[0];
+}
+
 export default function VerificationsPage() {
   const router = useRouter();
   const session = useSession();
@@ -71,6 +101,13 @@ export default function VerificationsPage() {
     }
   }
 
+  const visibleRequests =
+    requests?.filter((request) => {
+      if (request.status !== 'DRAFT') return true;
+      const best = resumeTarget(requests, request.type);
+      return !best || best.id === request.id;
+    }) ?? null;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
@@ -105,6 +142,8 @@ export default function VerificationsPage() {
             const meta = TYPE_META[config.type];
             const Icon = meta.icon;
             const total = config.steps.reduce((sum, step) => sum + step.service.priceToman, 0);
+            const active = requests ? resumeTarget(requests, config.type) : null;
+            const done = active?.status === 'COMPLETED';
             return (
               <Card key={config.type} className="flex flex-col gap-4 p-5">
                 <div className="flex items-start gap-3">
@@ -132,11 +171,18 @@ export default function VerificationsPage() {
                   <span className="text-sm">
                     مبلغ کل: <Money amount={total} className="font-bold" />
                   </span>
-                  <Button onClick={() => start(config.type)} disabled={starting !== null}>
+                  <Button
+                    onClick={() =>
+                      done && active
+                        ? router.push(`/dashboard/verifications/${active.id}`)
+                        : start(config.type)
+                    }
+                    disabled={starting !== null}
+                  >
                     {starting === config.type ? (
                       <Loader2 className="size-4 animate-spin" aria-hidden />
                     ) : null}
-                    شروع احراز هویت
+                    {done ? 'مشاهده نتیجه' : active ? 'ادامه احراز هویت' : 'شروع احراز هویت'}
                   </Button>
                 </div>
               </Card>
@@ -147,16 +193,16 @@ export default function VerificationsPage() {
 
       <Card className="space-y-4 p-5">
         <h2 className="font-bold">درخواست‌های من</h2>
-        {!requests ? (
+        {!visibleRequests ? (
           <Skeleton className="h-32" />
-        ) : requests.length === 0 ? (
+        ) : visibleRequests.length === 0 ? (
           <EmptyState
             title="هنوز درخواستی ندارید"
             description="یکی از نشان‌های بالا را شروع کنید."
           />
         ) : (
           <DataTable
-            rows={requests.map((request) => ({
+            rows={visibleRequests.map((request) => ({
               id: request.id,
               type: request.typeLabel,
               status: STATUS_LABELS[request.status] ?? request.status,

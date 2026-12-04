@@ -72,6 +72,7 @@ function createService(request = buildRequest()) {
   const prisma = {
     verificationRequest: {
       findFirst: vi.fn().mockResolvedValue(request),
+      findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({}),
     },
     verificationRequestStep: {
@@ -180,5 +181,105 @@ describe('VerificationService.submitInput', () => {
     expect(payments.checkoutVerification).toHaveBeenCalledWith(
       expect.objectContaining({ requestId: 'req-1', amountToman: 2000 }),
     );
+  });
+
+  it('blocks paying a stale draft when a partially successful request exists', async () => {
+    const { service, prisma, payments } = createService();
+    prisma.verificationRequest.findMany.mockResolvedValue([
+      {
+        id: 'better-request',
+        status: 'FAILED',
+        createdAt: new Date('2026-01-01'),
+        steps: [
+          { status: 'COMPLETED', priceToman: 1000, input: { nationalCode: '1' } },
+          { status: 'FAILED', priceToman: 1000, input: { nationalCode: '1' } },
+        ],
+      },
+    ]);
+
+    await expect(service.checkout('user-1', 'req-1')).rejects.toThrow();
+    expect(payments.checkoutVerification).not.toHaveBeenCalled();
+  });
+});
+
+function createStartService(existing: unknown[]) {
+  const prisma = {
+    verificationRequest: {
+      findMany: vi.fn().mockResolvedValue(existing),
+      create: vi.fn().mockResolvedValue({ id: 'new-request' }),
+    },
+    verificationConfig: {
+      findUnique: vi.fn().mockResolvedValue({
+        isActive: true,
+        steps: [
+          {
+            inquiryServiceId: 'svc-1',
+            inquiryService: { isActive: true, priceToman: 1000 },
+          },
+        ],
+      }),
+    },
+  };
+  const service = new VerificationService(
+    prisma as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const getMine = vi.spyOn(service, 'getMine').mockResolvedValue({} as never);
+  return { service, prisma, getMine };
+}
+
+describe('VerificationService.start', () => {
+  it('resumes the partially successful request instead of starting over', async () => {
+    const failed = {
+      id: 'failed-request',
+      status: 'FAILED',
+      createdAt: new Date('2026-01-01'),
+      steps: [
+        { status: 'COMPLETED', priceToman: 1000, input: { nationalCode: '1' } },
+        { status: 'FAILED', priceToman: 1500, input: { nationalCode: '1' } },
+      ],
+    };
+    const emptyDraft = {
+      id: 'empty-draft',
+      status: 'DRAFT',
+      createdAt: new Date('2026-01-02'),
+      steps: [
+        { status: 'PENDING', priceToman: 1000, input: null },
+        { status: 'PENDING', priceToman: 1500, input: null },
+      ],
+    };
+    const { service, prisma, getMine } = createStartService([emptyDraft, failed]);
+
+    await service.start('user-1', 'WHITE_TICK');
+
+    expect(getMine).toHaveBeenCalledWith('user-1', 'failed-request');
+    expect(prisma.verificationRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('returns a completed request without charging again', async () => {
+    const completed = {
+      id: 'completed-request',
+      status: 'COMPLETED',
+      createdAt: new Date('2026-01-01'),
+      steps: [],
+    };
+    const { service, prisma, getMine } = createStartService([completed]);
+
+    await service.start('user-1', 'WHITE_TICK');
+
+    expect(getMine).toHaveBeenCalledWith('user-1', 'completed-request');
+    expect(prisma.verificationRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('creates a request only when the user has no previous one', async () => {
+    const { service, prisma, getMine } = createStartService([]);
+
+    await service.start('user-1', 'WHITE_TICK');
+
+    expect(prisma.verificationRequest.create).toHaveBeenCalledTimes(1);
+    expect(getMine).toHaveBeenCalledWith('user-1', 'new-request');
   });
 });

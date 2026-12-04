@@ -1149,7 +1149,6 @@ export interface VerificationStep {
   status: VerificationStepStatus;
   failureKind: 'TECHNICAL' | 'REJECTED' | null;
   input: Record<string, unknown> | null;
-  result: unknown;
   error: string | null;
   priceToman: number;
   startedAt: string | null;
@@ -1175,7 +1174,6 @@ export interface InquiryResultItem {
   provider: InquiryProvider;
   code: string;
   input: Record<string, unknown>;
-  result: unknown;
   success: boolean;
   error: string | null;
   createdAt: string;

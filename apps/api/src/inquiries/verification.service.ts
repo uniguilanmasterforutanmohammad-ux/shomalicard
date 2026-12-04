@@ -71,6 +71,9 @@ export class VerificationService {
   }
 
   async start(userId: string, type: VerificationType) {
+    const resume = await this.findResumeTarget(userId, type);
+    if (resume) return this.getMine(userId, resume.id);
+
     const config = await this.prisma.verificationConfig.findUnique({
       where: { type },
       include: {
@@ -221,6 +224,17 @@ export class VerificationService {
 
   async checkout(userId: string, requestId: string) {
     const request = await this.requireOwned(userId, requestId);
+    if (request.status === 'DRAFT' || request.status === 'AWAITING_PAYMENT') {
+      const resume = await this.findResumeTarget(userId, request.type);
+      if (resume && resume.id !== request.id) {
+        throw new ConflictException({
+          code: 'VERIFICATION_RESUME_REQUIRED',
+          message:
+            'شما یک درخواست نیمه‌تمام دارید؛ لطفاً همان را ادامه دهید تا فقط هزینه استعلام‌های باقی‌مانده دریافت شود.',
+          requestId: resume.id,
+        });
+      }
+    }
     if (request.status === 'COMPLETED' || request.status === 'PROCESSING') {
       throw new ConflictException({
         code: 'VERIFICATION_ALREADY_PROCESSING',
@@ -331,7 +345,6 @@ export class VerificationService {
       provider: row.provider,
       code: row.code,
       input: row.input,
-      result: row.result,
       success: row.success,
       error: row.error,
       createdAt: row.createdAt,
@@ -670,6 +683,47 @@ export class VerificationService {
     return request;
   }
 
+  /**
+   * Picks the request the user should continue. A finished request wins (so a
+   * completed tick is never paid for twice), then an already paid/processing
+   * one, then the request with the most completed (already paid) inquiries.
+   * This prevents abandoning a partially successful request and paying the
+   * full price for a fresh one.
+   */
+  private async findResumeTarget(userId: string, type: VerificationType) {
+    const existing = await this.prisma.verificationRequest.findMany({
+      where: { userId, type },
+      orderBy: { createdAt: 'desc' },
+      include: { steps: { select: { status: true, priceToman: true, input: true } } },
+    });
+    if (existing.length === 0) return null;
+
+    const completed = existing.find((request) => request.status === 'COMPLETED');
+    if (completed) return completed;
+
+    const inFlight = existing.find(
+      (request) => request.status === 'PAID' || request.status === 'PROCESSING',
+    );
+    if (inFlight) return inFlight;
+
+    const progress = (request: (typeof existing)[number]) => ({
+      completedValue: request.steps
+        .filter((step) => step.status === 'COMPLETED')
+        .reduce((sum, step) => sum + step.priceToman, 0),
+      filled: request.steps.filter((step) => step.input !== null).length,
+    });
+
+    return [...existing].sort((a, b) => {
+      const left = progress(a);
+      const right = progress(b);
+      return (
+        right.completedValue - left.completedValue ||
+        right.filled - left.filled ||
+        b.createdAt.getTime() - a.createdAt.getTime()
+      );
+    })[0];
+  }
+
   private presentService(service: InquiryService) {
     return {
       id: service.id,
@@ -730,7 +784,6 @@ export class VerificationService {
         status: step.status,
         failureKind: step.failureKind,
         input: step.input,
-        result: step.result,
         error: step.error,
         priceToman: step.priceToman,
         startedAt: step.startedAt,

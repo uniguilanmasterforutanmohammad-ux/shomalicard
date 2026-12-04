@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CheckCircle2, Clock, Loader2, ShieldCheck, XCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { cn, faNumber } from '@/lib/utils';
@@ -113,6 +114,7 @@ export function VerificationFlow({
   initial: VerificationRequest;
   paymentSuccess?: boolean;
 }) {
+  const router = useRouter();
   const session = useSession();
   const [request, setRequest] = useState(initial);
   const [values, setValues] = useState<Record<string, string | boolean>>({});
@@ -167,6 +169,13 @@ export function VerificationFlow({
         window.location.href = result.gatewayUrl;
       }
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'VERIFICATION_RESUME_REQUIRED') {
+        const target = (err.details as { requestId?: string } | undefined)?.requestId;
+        if (target) {
+          router.push(`/dashboard/verifications/${target}`);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'ایجاد پرداخت ناموفق بود.');
     } finally {
       setCheckingOut(false);
@@ -357,19 +366,6 @@ export function VerificationFlow({
                           : ''}
                       {step.error}
                     </p>
-                  ) : null}
-                  {step.result ? (
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-xs text-muted-foreground">
-                        مشاهده پاسخ سرویس
-                      </summary>
-                      <pre
-                        dir="ltr"
-                        className="mt-2 max-h-56 overflow-auto rounded-control bg-secondary p-3 text-left text-[11px] leading-5"
-                      >
-                        {JSON.stringify(step.result, null, 2)}
-                      </pre>
-                    </details>
                   ) : null}
                 </li>
               );
