@@ -33,10 +33,12 @@ images over SSH, runs `prisma migrate deploy`, restarts `api`/`web`, waits for
 
 When `scripts/deploy.sh` runs in an interactive terminal it renders a live
 progress bar with the overall percentage, the current step, a spinner, elapsed
-time and the duration of every finished step, followed by a summary. This UI is
-a local-only convenience: it is disabled automatically when stdout is not a TTY
-(CI, redirected logs) or when the script runs over SSH, so it never affects the
-server.
+time and the duration of every finished step, followed by a summary. Each step
+also reports its size: the built image size, the production backup size, the
+compressed volume transferred to the server (live when `pv` is installed) and
+the server disk usage after pruning. This UI is a local-only convenience: it is
+disabled automatically when stdout is not a TTY (CI, redirected logs) or when
+the script runs over SSH, so it never affects the server.
 
 ```bash
 DEPLOY_PROGRESS=0 scripts/deploy.sh   # plain, line-by-line output

@@ -46,11 +46,13 @@ STEP_START=0
 TICKER_PID=""
 START_TS="$(date +%s)"
 LOG_FILE="$(mktemp -t shomalicard-deploy.XXXXXX.log)"
+SIZE_FILE="$(mktemp -t shomalicard-deploy-size.XXXXXX)"
+STEP_SIZE=""
 declare -a STEP_RESULTS=()
 
 cleanup() {
   stop_ticker
-  rm -f "$LOG_FILE"
+  rm -f "$LOG_FILE" "$SIZE_FILE"
 }
 trap cleanup EXIT
 
@@ -63,8 +65,43 @@ format_duration() {
   fi
 }
 
+format_bytes() {
+  local bytes="${1:-0}"
+  [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+  if (( bytes >= 1073741824 )); then
+    printf '%d.%02d GB' $(( bytes / 1073741824 )) $(( (bytes % 1073741824) * 100 / 1073741824 ))
+  elif (( bytes >= 1048576 )); then
+    printf '%d.%01d MB' $(( bytes / 1048576 )) $(( (bytes % 1048576) * 10 / 1048576 ))
+  elif (( bytes >= 1024 )); then
+    printf '%d KB' $(( bytes / 1024 ))
+  else
+    printf '%d B' "$bytes"
+  fi
+}
+
+image_total_bytes() {
+  local total=0 img size
+  for img in shomalicard-api:latest shomalicard-web:latest; do
+    size="$(docker image inspect -f '{{.Size}}' "$img" 2>/dev/null || true)"
+    [[ "$size" =~ ^[0-9]+$ ]] || size=0
+    total=$(( total + size ))
+  done
+  printf '%d' "$total"
+}
+
+# demo_size <step-index> — sample sizes for DEPLOY_DRY_RUN previews.
+demo_size() {
+  case "$1" in
+    1) printf '%s' "1.24 GB" ;;
+    2) printf '%s' "48 MB" ;;
+    3) printf '%s' "412 MB" ;;
+    7) printf '%s' "دیسک 38G/80G (48%)" ;;
+    *) printf '%s' "" ;;
+  esac
+}
+
 draw_bar() {
-  local pct="$1" name="$2" elapsed="$3" mark="$4"
+  local pct="$1" name="$2" elapsed="$3" mark="$4" size_info="${5:-}"
   (( pct < 0 )) && pct=0
   (( pct > 100 )) && pct=100
   local filled=$(( pct * BAR_WIDTH / 100 ))
@@ -72,8 +109,9 @@ draw_bar() {
   local bar="" i
   for ((i = 0; i < filled; i++)); do bar+="█"; done
   for ((i = 0; i < empty; i++)); do bar+="░"; done
-  printf '\r\033[K  [%s] %3d%%  %s  (%d/%d) %s  %s' \
-    "$bar" "$pct" "$mark" "$STEP_INDEX" "$STEP_TOTAL" "$name" "$(format_duration "$elapsed")" >&2
+  printf '\r\033[K  [%s] %3d%%  %s  (%d/%d) %s  %s%s' \
+    "$bar" "$pct" "$mark" "$STEP_INDEX" "$STEP_TOTAL" "$name" "$(format_duration "$elapsed")" \
+    "${size_info:+  $size_info}" >&2
 }
 
 start_ticker() {
@@ -81,7 +119,7 @@ start_ticker() {
   STEP_START="$(date +%s)"
   local spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
   (
-    local i=0 shown="$start_pct" now elapsed remaining inc
+    local i=0 shown="$start_pct" now elapsed remaining inc live
     while :; do
       now="$(date +%s)"
       elapsed=$(( now - STEP_START ))
@@ -91,7 +129,12 @@ start_ticker() {
         shown=$(( shown + inc ))
         (( shown > target_pct - 1 )) && shown=$(( target_pct - 1 ))
       fi
-      draw_bar "$shown" "$name" "$elapsed" "${spin:i%10:1}"
+      live=""
+      if [[ -s "$SIZE_FILE" ]]; then
+        live="$(tr '\r' '\n' < "$SIZE_FILE" 2>/dev/null | tail -n 1 | tr -cd '0-9')"
+        [[ -n "$live" ]] && live="$(format_bytes "$live")"
+      fi
+      draw_bar "$shown" "$name" "$elapsed" "${spin:i%10:1}" "$live"
       i=$(( i + 1 ))
       sleep 0.4
     done
@@ -116,6 +159,8 @@ run_step() {
   (( target_pct > 100 )) && target_pct=100
   local step_start status=0
   step_start="$(date +%s)"
+  STEP_SIZE=""
+  : > "$SIZE_FILE"
 
   if (( progress_mode )); then
     start_ticker "$start_pct" "$target_pct" "$name"
@@ -125,6 +170,7 @@ run_step() {
 
   if (( dry_run )); then
     sleep 1
+    STEP_SIZE="$(demo_size "$STEP_INDEX")"
   elif (( progress_mode )); then
     "$func" >>"$LOG_FILE" 2>&1 || status=$?
   else
@@ -138,13 +184,13 @@ run_step() {
     stop_ticker
     CURRENT_PCT="$target_pct"
     if (( status == 0 )); then
-      draw_bar "$CURRENT_PCT" "$name" "$duration" "✓"
+      draw_bar "$CURRENT_PCT" "$name" "$duration" "✓" "$STEP_SIZE"
       printf '\n' >&2
-      STEP_RESULTS+=("✓ $name — $(format_duration "$duration")")
+      STEP_RESULTS+=("✓ $name — $(format_duration "$duration")${STEP_SIZE:+ · $STEP_SIZE}")
     else
-      draw_bar "$CURRENT_PCT" "$name" "$duration" "✗"
+      draw_bar "$CURRENT_PCT" "$name" "$duration" "✗" "$STEP_SIZE"
       printf '\n' >&2
-      STEP_RESULTS+=("✗ $name — $(format_duration "$duration")")
+      STEP_RESULTS+=("✗ $name — $(format_duration "$duration")${STEP_SIZE:+ · $STEP_SIZE}")
       printf '\nخطا در مرحله «%s» (کد %s). ۴۰ خط آخر خروجی:\n' "$name" "$status" >&2
       tail -n 40 "$LOG_FILE" >&2 || true
       exit "$status"
@@ -154,25 +200,50 @@ run_step() {
     if (( status != 0 )); then
       exit "$status"
     fi
-    STEP_RESULTS+=("✓ $name — $(format_duration "$duration")")
+    STEP_RESULTS+=("✓ $name — $(format_duration "$duration")${STEP_SIZE:+ · $STEP_SIZE}")
   fi
 }
 
 # ---- deployment steps ------------------------------------------------------
 step_build() {
   docker compose --profile app build api web
+  STEP_SIZE="$(format_bytes "$(image_total_bytes)")"
+  echo "image size: $STEP_SIZE"
 }
 
 step_backup() {
-  ssh "$host" "cd '$dir' && mkdir -p /root/backups && \
-    $compose exec -T postgres sh -c 'pg_dump -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Fc' \
-      > /root/backups/main-\$(date -u +%Y%m%dT%H%M%SZ).dump"
+  local bytes
+  bytes="$(ssh "$host" "cd '$dir' && mkdir -p /root/backups && \
+    f=/root/backups/main-\$(date -u +%Y%m%dT%H%M%SZ).dump && \
+    $compose exec -T postgres sh -c 'pg_dump -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Fc' > \"\$f\" && \
+    stat -c %s \"\$f\"")"
+  [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+  STEP_SIZE="$(format_bytes "$bytes")"
+  echo "backup size: $STEP_SIZE"
 }
 
 step_transfer() {
-  docker save shomalicard-api:latest shomalicard-web:latest \
-    | gzip -1 \
-    | ssh "$host" 'gunzip | docker load'
+  local bytes=""
+  if command -v pv >/dev/null 2>&1; then
+    docker save shomalicard-api:latest shomalicard-web:latest \
+      | gzip -1 \
+      | pv -b -f 2>"$SIZE_FILE" \
+      | ssh "$host" 'gunzip | docker load'
+    bytes="$(tr '\r' '\n' < "$SIZE_FILE" 2>/dev/null | tail -n 1 | tr -cd '0-9')"
+  else
+    docker save shomalicard-api:latest shomalicard-web:latest \
+      | gzip -1 \
+      | tee >(wc -c > "$SIZE_FILE") \
+      | ssh "$host" 'gunzip | docker load'
+    for _ in $(seq 1 20); do
+      [[ -s "$SIZE_FILE" ]] && break
+      sleep 0.05
+    done
+    bytes="$(tr -cd '0-9' < "$SIZE_FILE" 2>/dev/null)"
+  fi
+  [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+  STEP_SIZE="$(format_bytes "$bytes")"
+  echo "transferred: $STEP_SIZE"
 }
 
 step_migrate() {
@@ -199,6 +270,13 @@ step_health() {
 
 step_prune() {
   ssh "$host" 'docker image prune -f >/dev/null && docker builder prune -f >/dev/null'
+  local disk
+  disk="$(ssh "$host" "df -h --output=used,size,pcent '$dir' 2>/dev/null | tail -n 1" || true)"
+  disk="$(printf '%s' "$disk" | tr -s ' ' | sed 's/^ //;s/ $//')"
+  if [[ -n "$disk" ]]; then
+    STEP_SIZE="دیسک $disk"
+    echo "server disk: $disk"
+  fi
 }
 
 # ---- run -------------------------------------------------------------------
