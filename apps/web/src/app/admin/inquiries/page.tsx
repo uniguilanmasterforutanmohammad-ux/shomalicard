@@ -11,7 +11,12 @@ import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { AdminInquiryService, AdminVerificationConfig, VerificationType } from '@/lib/types';
+import type {
+  AdminInquiryResult,
+  AdminInquiryService,
+  AdminVerificationConfig,
+  VerificationType,
+} from '@/lib/types';
 
 const TYPE_LABELS: Record<VerificationType, string> = {
   WHITE_TICK: 'تیک سفید',
@@ -21,7 +26,9 @@ const TYPE_LABELS: Record<VerificationType, string> = {
 export default function AdminInquiriesPage() {
   const [services, setServices] = useState<AdminInquiryService[] | null>(null);
   const [configs, setConfigs] = useState<AdminVerificationConfig[] | null>(null);
+  const [results, setResults] = useState<AdminInquiryResult[] | null>(null);
   const [draftConfigs, setDraftConfigs] = useState<Record<string, string[]>>({});
+  const [retryLimits, setRetryLimits] = useState<Record<string, string>>({});
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -30,13 +37,18 @@ export default function AdminInquiriesPage() {
   const [savingConfig, setSavingConfig] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [serviceList, configList] = await Promise.all([
+    const [serviceList, configList, resultList] = await Promise.all([
       api.adminInquiryServices(),
       api.adminVerificationConfigs(),
+      api.adminInquiryResults(),
     ]);
     setServices(serviceList);
     setConfigs(configList);
+    setResults(resultList);
     setPrices(Object.fromEntries(serviceList.map((item) => [item.id, String(item.priceToman)])));
+    setRetryLimits(
+      Object.fromEntries(configList.map((config) => [config.type, String(config.maxRetries)])),
+    );
     setDraftConfigs(
       Object.fromEntries(
         configList.map((config) => [
@@ -139,10 +151,16 @@ export default function AdminInquiriesPage() {
 
   async function saveConfig(config: AdminVerificationConfig) {
     const steps = draftConfigs[config.type] ?? [];
+    const maxRetries = Number(retryLimits[config.type] ?? config.maxRetries);
+    if (!Number.isInteger(maxRetries) || maxRetries < 1 || maxRetries > 20) {
+      setError('حداکثر تلاش مجدد باید عددی بین ۱ تا ۲۰ باشد.');
+      return;
+    }
     setSavingConfig(config.type);
     setError(null);
     try {
       const updated = await api.adminUpdateVerificationConfig(config.type, {
+        maxRetries,
         steps: steps.map((inquiryServiceId, index) => ({ inquiryServiceId, sortOrder: index })),
       });
       setConfigs(updated);
@@ -353,6 +371,18 @@ export default function AdminInquiriesPage() {
                       </option>
                     ))}
                 </select>
+                <label className="flex items-center justify-between gap-2 rounded-control border border-border px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">حداکثر تلاش مجدد پس از خطا</span>
+                  <Input
+                    dir="ltr"
+                    className="h-9 w-20"
+                    inputMode="numeric"
+                    value={retryLimits[config.type] ?? String(config.maxRetries)}
+                    onChange={(event) =>
+                      setRetryLimits((prev) => ({ ...prev, [config.type]: event.target.value }))
+                    }
+                  />
+                </label>
                 <Button
                   className="w-full"
                   onClick={() => saveConfig(config)}
@@ -370,6 +400,87 @@ export default function AdminInquiriesPage() {
           })}
         </div>
       )}
+
+      <Card className="space-y-4 p-5">
+        <div>
+          <h2 className="font-bold">لاگ استعلام‌ها</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            هر تلاش استعلام کاربران همراه با اطلاعات ارسالی و پاسخ سامانه در اینجا ثبت می‌شود.
+          </p>
+        </div>
+        {!results ? (
+          <Skeleton className="h-40" />
+        ) : (
+          <DataTable
+            rows={results.map((row) => ({
+              id: row.id,
+              user: row.user.displayName ?? row.user.phone ?? row.user.email ?? 'کاربر',
+              title: row.title,
+              provider: row.provider === 'API_IR' ? 'API.ir' : 'زحل',
+              status: row.success ? 'موفق' : 'ناموفق',
+              attempt: row.attempt,
+              date: new Date(row.createdAt).toLocaleDateString('fa-IR'),
+              input: row.input,
+              result: row.result,
+            }))}
+            rowKey={(row) => row.id}
+            pageSize={10}
+            searchKeys={['user', 'title', 'provider', 'status']}
+            searchPlaceholder="جست‌وجوی کاربر یا استعلام…"
+            columns={[
+              { key: 'user', header: 'کاربر' },
+              { key: 'title', header: 'استعلام' },
+              { key: 'provider', header: 'سرویس' },
+              {
+                key: 'status',
+                header: 'وضعیت',
+                cell: (row) => (
+                  <Badge variant={row.status === 'موفق' ? 'success' : 'destructive'}>
+                    {row.status}
+                  </Badge>
+                ),
+              },
+              {
+                key: 'attempt',
+                header: 'تلاش',
+                numeric: true,
+                cell: (row) => faNumber(row.attempt),
+              },
+              { key: 'date', header: 'تاریخ' },
+              {
+                key: 'input',
+                header: 'اطلاعات ارسالی',
+                cell: (row) => <JsonCell value={row.input} />,
+              },
+              {
+                key: 'result',
+                header: 'پاسخ سامانه',
+                cell: (row) => <JsonCell value={row.result} />,
+              },
+            ]}
+          />
+        )}
+      </Card>
     </div>
+  );
+}
+
+function JsonCell({ value }: { value: unknown }) {
+  const text =
+    value === null || value === undefined
+      ? '—'
+      : typeof value === 'string'
+        ? value
+        : JSON.stringify(value);
+  return (
+    <details className="max-w-56 text-xs">
+      <summary className="cursor-pointer text-muted-foreground">نمایش</summary>
+      <pre
+        dir="ltr"
+        className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-5"
+      >
+        {text}
+      </pre>
+    </details>
   );
 }

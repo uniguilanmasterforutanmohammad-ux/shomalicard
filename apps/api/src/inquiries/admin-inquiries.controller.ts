@@ -36,6 +36,12 @@ export class AdminInquiriesController {
     return this.verifications.adminGetConfigs();
   }
 
+  @Get('results')
+  @ApiOperation({ summary: 'List every stored inquiry log with its provider response' })
+  listResults() {
+    return this.verifications.adminListResults();
+  }
+
   @Put('configs/:type')
   @ApiOperation({ summary: 'Replace the ordered steps of a tick configuration' })
   updateConfig(@Param('type') type: VerificationType, @Body() dto: UpdateVerificationConfigDto) {

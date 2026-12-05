@@ -806,6 +806,8 @@ export interface AdminUserDetail {
     input: Record<string, unknown>;
     result: unknown;
     success: boolean;
+    failureKind: 'TECHNICAL' | 'REJECTED' | null;
+    attempt: number;
     error: string | null;
     createdAt: string;
     inquiryService: { title: string };
@@ -1137,6 +1139,7 @@ export interface VerificationCatalogConfig {
   type: VerificationType;
   title: string;
   description: string | null;
+  maxRetries: number;
   steps: VerificationCatalogStep[];
 }
 
@@ -1164,7 +1167,13 @@ export interface VerificationRequest {
   typeLabel: string;
   status: VerificationStatus;
   totalToman: number;
+  maxRetries: number;
+  attemptCount: number;
+  retriesUsed: number;
+  retriesRemaining: number;
+  retryLimitReached: boolean;
   retry: { kind: 'FREE' | 'PAID'; amountToman: number } | null;
+  ticketDraft: { subject: string; message: string; category: TicketCategory } | null;
   createdAt: string;
   updatedAt: string;
   steps: VerificationStep[];
@@ -1176,7 +1185,47 @@ export interface InquiryResultItem {
   provider: InquiryProvider;
   code: string;
   input: Record<string, unknown>;
+  result: unknown;
   success: boolean;
+  failureKind: 'TECHNICAL' | 'REJECTED' | null;
+  attempt: number;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface InquiryProfile {
+  firstName: string | null;
+  lastName: string | null;
+  fullName: string | null;
+  fatherName: string | null;
+  nationalCode: string | null;
+  birthDate: string | null;
+  gender: 'male' | 'female' | null;
+  genderLabel: string | null;
+  alive: boolean | null;
+  matched: boolean | null;
+  provider: InquiryProvider;
+  sourceTitle: string;
+  sourceCode: string;
+  updatedAt: string;
+}
+
+export interface AdminInquiryResult {
+  id: string;
+  user: {
+    id: string;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+  };
+  title: string;
+  provider: InquiryProvider;
+  code: string;
+  input: Record<string, unknown>;
+  result: unknown;
+  success: boolean;
+  failureKind: 'TECHNICAL' | 'REJECTED' | null;
+  attempt: number;
   error: string | null;
   createdAt: string;
 }
@@ -1193,6 +1242,7 @@ export interface AdminVerificationConfig {
   title: string;
   description: string | null;
   isActive: boolean;
+  maxRetries: number;
   steps: {
     id: string;
     sortOrder: number;

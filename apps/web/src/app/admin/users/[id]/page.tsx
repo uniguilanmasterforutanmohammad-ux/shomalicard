@@ -478,17 +478,51 @@ export default function AdminUserDetailPage() {
                     <p className="text-sm font-semibold">نتایج استعلام‌های ذخیره‌شده</p>
                     <ul className="divide-y divide-border">
                       {data.inquiryResults.map((result) => (
-                        <li key={result.id} className="py-2 text-xs first:pt-0 last:pb-0">
+                        <li key={result.id} className="space-y-2 py-3 text-xs first:pt-0 last:pb-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-medium">{result.inquiryService.title}</span>
+                            <span className="flex flex-wrap items-center gap-2 font-medium">
+                              {result.inquiryService.title}
+                              <Badge className="rounded-full bg-secondary px-2 py-0.5">
+                                تلاش {faNumber(result.attempt)}
+                              </Badge>
+                            </span>
                             <span className={result.success ? 'text-success' : 'text-destructive'}>
                               {result.success ? 'موفق' : 'ناموفق'}
                             </span>
                           </div>
                           <p className="text-muted-foreground">
                             {new Date(result.createdAt).toLocaleDateString('fa-IR')}
+                            {result.failureKind === 'REJECTED'
+                              ? ' · عدم تطبیق اطلاعات'
+                              : result.failureKind === 'TECHNICAL'
+                                ? ' · خطای سرویس'
+                                : ''}
                             {result.error ? ` · ${result.error}` : ''}
                           </p>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <details className="rounded-control bg-secondary/40 p-2">
+                              <summary className="cursor-pointer font-semibold">
+                                اطلاعات ارسالی
+                              </summary>
+                              <pre
+                                dir="ltr"
+                                className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-5"
+                              >
+                                {formatJson(result.input)}
+                              </pre>
+                            </details>
+                            <details className="rounded-control bg-secondary/40 p-2">
+                              <summary className="cursor-pointer font-semibold">
+                                پاسخ سامانه
+                              </summary>
+                              <pre
+                                dir="ltr"
+                                className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-5"
+                              >
+                                {formatJson(result.result)}
+                              </pre>
+                            </details>
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -802,6 +836,16 @@ function messageOf(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;
   return 'خطای نامشخصی رخ داد.';
+}
+
+function formatJson(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
 }
 
 function Loading() {

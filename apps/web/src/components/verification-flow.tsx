@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Clock, Loader2, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, ShieldCheck, Ticket, XCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { cn, faNumber } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
 import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
@@ -105,6 +106,15 @@ function parseDateValue(value: string): Date | null {
 function formatDateValue(date: Date): string {
   const { jy, jm, jd } = toJalali(date);
   return `${jy}/${jm}/${jd}`;
+}
+
+function ticketHref(draft: { subject: string; message: string; category: string }): string {
+  const params = new URLSearchParams({
+    subject: draft.subject,
+    message: draft.message,
+    category: draft.category,
+  });
+  return `/support?${params.toString()}`;
 }
 
 export function VerificationFlow({
@@ -319,19 +329,52 @@ export function VerificationFlow({
       {request.status === 'COMPLETED' || request.status === 'FAILED' ? (
         <Card className="space-y-4 p-5">
           <h2 className="font-bold">نتیجه استعلام‌ها</h2>
-          {request.retry ? (
+          {request.status === 'FAILED' ? (
             <div className="space-y-2 rounded-control border border-warning/30 bg-warning/5 p-3 text-sm">
-              <p>
-                {request.retry.kind === 'FREE'
-                  ? 'استعلام به دلیل خطای سرویس انجام نشد؛ تلاش مجدد بدون هزینه است.'
-                  : 'اطلاعات وارد شده با سوابق مطابقت نداشت؛ برای تلاش مجدد باید هزینه استعلام پرداخت شود.'}
-              </p>
-              <Button onClick={retry} disabled={retrying}>
-                {retrying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                {request.retry.kind === 'FREE'
-                  ? 'استعلام مجدد (بدون هزینه)'
-                  : `پرداخت مجدد و استعلام (${request.retry.amountToman.toLocaleString('fa-IR')} تومان)`}
-              </Button>
+              {request.retry ? (
+                <>
+                  <p>
+                    {request.retry.kind === 'FREE'
+                      ? 'استعلام به دلیل خطای سرویس انجام نشد؛ تلاش مجدد بدون هزینه است.'
+                      : 'اطلاعات وارد شده با سوابق مطابقت نداشت؛ برای تلاش مجدد باید هزینه استعلام پرداخت شود.'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    تلاش مجدد باقی‌مانده: {faNumber(request.retriesRemaining)} از{' '}
+                    {faNumber(request.maxRetries)}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={retry} disabled={retrying}>
+                      {retrying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                      {request.retry.kind === 'FREE'
+                        ? 'استعلام مجدد (بدون هزینه)'
+                        : `پرداخت مجدد و استعلام (${request.retry.amountToman.toLocaleString('fa-IR')} تومان)`}
+                    </Button>
+                    {request.ticketDraft ? (
+                      <Link
+                        href={ticketHref(request.ticketDraft)}
+                        className={buttonClasses('outline', 'md')}
+                      >
+                        <Ticket className="size-4" aria-hidden />
+                        ثبت تیکت پشتیبانی
+                      </Link>
+                    ) : null}
+                  </div>
+                </>
+              ) : request.retryLimitReached && request.ticketDraft ? (
+                <>
+                  <p>
+                    سقف تلاش مجدد ({faNumber(request.maxRetries)} بار) تکمیل شده است. برای پیگیری
+                    بیشتر یک تیکت با متن آماده ثبت کنید.
+                  </p>
+                  <Link
+                    href={ticketHref(request.ticketDraft)}
+                    className={buttonClasses('default', 'md')}
+                  >
+                    <Ticket className="size-4" aria-hidden />
+                    ثبت تیکت با متن آماده
+                  </Link>
+                </>
+              ) : null}
             </div>
           ) : null}
           <ol className="space-y-3">

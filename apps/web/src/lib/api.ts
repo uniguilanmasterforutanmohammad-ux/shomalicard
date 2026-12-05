@@ -61,7 +61,9 @@ import type {
   VerificationRequest,
   VerificationType,
   InquiryResultItem,
+  InquiryProfile,
   AdminInquiryService,
+  AdminInquiryResult,
   AdminVerificationConfig,
   InquirySyncResult,
 } from './types';
@@ -759,6 +761,9 @@ export const api = {
   myInquiryResults() {
     return request<InquiryResultItem[]>('/verifications/results');
   },
+  myInquiryProfile() {
+    return request<InquiryProfile | null>('/verifications/profile');
+  },
   startVerification(type: VerificationType) {
     return request<VerificationRequest>('/verifications/start', {
       method: 'POST',
@@ -813,12 +818,16 @@ export const api = {
   adminVerificationConfigs() {
     return request<AdminVerificationConfig[]>('/admin/inquiries/configs');
   },
+  adminInquiryResults() {
+    return request<AdminInquiryResult[]>('/admin/inquiries/results');
+  },
   adminUpdateVerificationConfig(
     type: VerificationType,
     input: {
       title?: string;
       description?: string;
       isActive?: boolean;
+      maxRetries?: number;
       steps: { inquiryServiceId: string; sortOrder?: number }[];
     },
   ) {

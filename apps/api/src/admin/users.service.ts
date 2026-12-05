@@ -333,6 +333,8 @@ export class UsersService {
           input: true,
           result: true,
           success: true,
+          failureKind: true,
+          attempt: true,
           error: true,
           createdAt: true,
           inquiryService: { select: { title: true } },

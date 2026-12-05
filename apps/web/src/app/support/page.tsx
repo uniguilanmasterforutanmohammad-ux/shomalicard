@@ -63,8 +63,22 @@ export default function SupportPage() {
   useEffect(() => {
     if (session.status !== 'ready') return;
     void loadList().catch(() => setError('دریافت تیکت‌ها ناموفق بود.'));
-    const queryId = new URLSearchParams(window.location.search).get('ticket');
+    const params = new URLSearchParams(window.location.search);
+    const queryId = params.get('ticket');
     if (queryId) setSelectedId(queryId);
+    const querySubject = params.get('subject');
+    const queryMessage = params.get('message');
+    const queryCategory = params.get('category');
+    if (querySubject || queryMessage) {
+      setSubject(querySubject ?? '');
+      setMessage(queryMessage ?? '');
+      if (queryCategory && queryCategory in TICKET_CATEGORY_LABELS) {
+        setCategory(queryCategory as TicketCategory);
+      }
+      setShowNew(true);
+      setSelectedId(null);
+      setDetail(null);
+    }
   }, [session.status, loadList]);
 
   useEffect(() => {

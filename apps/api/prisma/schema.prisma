@@ -709,6 +709,7 @@ model VerificationConfig {
   title       String
   description String?
   isActive    Boolean          @default(true)
+  maxRetries  Int              @default(5)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
@@ -734,6 +735,8 @@ model VerificationRequest {
   type      VerificationType
   status    VerificationStatus @default(DRAFT)
   totalToman Int               @default(0)
+  maxRetries Int               @default(5)
+  attemptCount Int             @default(0)
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
 
@@ -761,7 +764,7 @@ model VerificationRequestStep {
 
   request        VerificationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   inquiryService InquiryService      @relation(fields: [inquiryServiceId], references: [id], onDelete: Restrict)
-  resultRecord   InquiryResult?
+  resultRecords  InquiryResult[]
 
   @@unique([requestId, sortOrder])
   @@index([requestId])
@@ -771,12 +774,14 @@ model InquiryResult {
   id             String          @id @default(uuid()) @db.Uuid
   userId         String          @db.Uuid
   inquiryServiceId String        @db.Uuid
-  requestStepId  String?         @unique @db.Uuid
+  requestStepId  String?         @db.Uuid
   provider       InquiryProvider
   code           String
   input          Json
   result         Json?
   success        Boolean         @default(false)
+  failureKind    VerificationStepFailureKind?
+  attempt        Int             @default(1)
   error          String?
   createdAt      DateTime        @default(now())
 
@@ -785,6 +790,7 @@ model InquiryResult {
   requestStep    VerificationRequestStep? @relation(fields: [requestStepId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+  @@index([requestStepId])
 }
 
 /// Persistent audit trail for every HTTP action performed against the site.

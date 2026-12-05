@@ -32,6 +32,13 @@ export class VerificationController {
   }
 
   @ApiBearerAuth()
+  @Get('profile')
+  @ApiOperation({ summary: 'Profile summary derived from my successful inquiries' })
+  profile(@CurrentUser('id') userId: string) {
+    return this.verifications.profile(userId);
+  }
+
+  @ApiBearerAuth()
   @Post('start')
   @ApiOperation({ summary: 'Start a verification request' })
   start(@CurrentUser('id') userId: string, @Body() dto: StartVerificationDto) {

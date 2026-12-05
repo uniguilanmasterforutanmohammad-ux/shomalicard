@@ -35,6 +35,8 @@ function buildRequest() {
     type: 'WHITE_TICK',
     status: 'DRAFT',
     totalToman: 0,
+    maxRetries: 5,
+    attemptCount: 0,
     createdAt: new Date(),
     updatedAt: new Date(),
     steps: [
@@ -166,6 +168,23 @@ describe('VerificationService.submitInput', () => {
 
     expect(result).toEqual({ applied: true });
     expect(process).toHaveBeenCalledWith('req-1');
+    expect(payments.checkoutVerification).not.toHaveBeenCalled();
+  });
+
+  it('blocks retries once the configured retry limit is reached', async () => {
+    const request = buildRequest();
+    request.status = 'FAILED';
+    request.attemptCount = 6;
+    request.maxRetries = 5;
+    request.steps[0].status = 'FAILED';
+    request.steps[0].failureKind = 'TECHNICAL';
+    const { service, payments } = createService(request);
+    const process = vi.spyOn(service, 'processRequest').mockResolvedValue(undefined);
+
+    await expect(service.retry('user-1', 'req-1')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'VERIFICATION_RETRY_LIMIT_REACHED' }),
+    });
+    expect(process).not.toHaveBeenCalled();
     expect(payments.checkoutVerification).not.toHaveBeenCalled();
   });
 
@@ -371,7 +390,7 @@ describe('VerificationService.failStaleProcessing', () => {
 });
 
 describe('VerificationService.processRequest', () => {
-  it('upserts the inquiry result so a retried step does not get stuck', async () => {
+  it('logs each inquiry attempt with its provider response', async () => {
     const fields = [
       { key: 'national_code', label: 'کد ملی', type: 'nationalId', required: true },
       { key: 'birth_date', label: 'تاریخ تولد', type: 'date', required: true },
@@ -419,6 +438,8 @@ describe('VerificationService.processRequest', () => {
       type: 'WHITE_TICK',
       status: 'PAID',
       totalToman: 1000,
+      maxRetries: 5,
+      attemptCount: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
       steps: [step],
@@ -461,10 +482,16 @@ describe('VerificationService.processRequest', () => {
       '/api/v0/services/inquiry/national_identity_inquiry',
       expect.objectContaining({ gender: false }),
     );
-    expect(prisma.inquiryResult.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { requestStepId: 'step-1' } }),
+    expect(prisma.inquiryResult.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          requestStepId: 'step-1',
+          attempt: 1,
+          success: true,
+        }),
+      }),
     );
-    expect(prisma.inquiryResult.create).not.toHaveBeenCalled();
+    expect(prisma.inquiryResult.upsert).not.toHaveBeenCalled();
     expect(prisma.verificationRequest.update).toHaveBeenLastCalledWith({
       where: { id: 'req-1' },
       data: { status: 'COMPLETED' },

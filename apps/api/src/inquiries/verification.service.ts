@@ -63,6 +63,7 @@ export class VerificationService {
         type: config.type,
         title: config.title,
         description: config.description,
+        maxRetries: config.maxRetries,
         steps: config.steps.map((step) => ({
           sortOrder: step.sortOrder,
           service: this.presentService(step.inquiryService),
@@ -101,6 +102,7 @@ export class VerificationService {
         userId,
         type,
         status: 'DRAFT',
+        maxRetries: config.maxRetries,
         steps: {
           create: activeSteps.map((step, index) => ({
             inquiryServiceId: step.inquiryServiceId,
@@ -294,6 +296,15 @@ export class VerificationService {
         message: 'این درخواست قابل تلاش مجدد نیست.',
       });
     }
+    const retriesUsed = Math.max(0, request.attemptCount - 1);
+    if (retriesUsed >= request.maxRetries) {
+      throw new ConflictException({
+        code: 'VERIFICATION_RETRY_LIMIT_REACHED',
+        message:
+          'سقف تلاش مجدد این استعلام تکمیل شده است. لطفاً از طریق ثبت تیکت با پشتیبانی در تماس باشید.',
+        ticket: this.buildTicketDraft(request),
+      });
+    }
     const pendingSteps = request.steps.filter((step) => step.status !== 'COMPLETED');
     if (pendingSteps.length === 0) {
       throw new ConflictException({
@@ -346,10 +357,40 @@ export class VerificationService {
       provider: row.provider,
       code: row.code,
       input: row.input,
+      result: row.result,
       success: row.success,
+      failureKind: row.failureKind,
+      attempt: row.attempt,
       error: row.error,
       createdAt: row.createdAt,
     }));
+  }
+
+  /**
+   * Builds a profile summary from the user's inquiry logs. Identity inquiries
+   * return the person's name, father name and national code, while the stored
+   * input carries birth date and gender. The latest successful identity
+   * inquiry wins.
+   */
+  async profile(userId: string) {
+    const rows = await this.prisma.inquiryResult.findMany({
+      where: { userId, success: true },
+      orderBy: { createdAt: 'desc' },
+      include: { inquiryService: { select: { title: true, code: true } } },
+    });
+
+    for (const row of rows) {
+      const identity = extractIdentity(row.result, row.input as Record<string, unknown> | null);
+      if (!identity) continue;
+      return {
+        ...identity,
+        provider: row.provider,
+        sourceTitle: row.inquiryService.title,
+        sourceCode: row.inquiryService.code,
+        updatedAt: row.createdAt,
+      };
+    }
+    return null;
   }
 
   async processRequest(requestId: string): Promise<void> {
@@ -362,9 +403,10 @@ export class VerificationService {
     if (!request) return;
     if (request.status === 'COMPLETED' || request.status === 'PROCESSING') return;
 
+    const attempt = request.attemptCount + 1;
     await this.prisma.verificationRequest.update({
       where: { id: requestId },
-      data: { status: 'PROCESSING' },
+      data: { status: 'PROCESSING', attemptCount: { increment: 1 } },
     });
 
     // A retry resumes from the first unfinished step; completed steps stay as-is.
@@ -415,14 +457,16 @@ export class VerificationService {
 
       try {
         if (outcome.ok) {
-          await this.persistStepOutcome(step, request.userId, input, resultJson, { success: true });
+          await this.persistStepOutcome(step, request.userId, input, resultJson, attempt, {
+            success: true,
+          });
           continue;
         }
 
         // First failure stops the chain: later inquiries only run after the
         // previous one is confirmed.
         allCompleted = false;
-        await this.persistStepOutcome(step, request.userId, input, resultJson, {
+        await this.persistStepOutcome(step, request.userId, input, resultJson, attempt, {
           success: false,
           failureKind: outcome.failureKind ?? 'TECHNICAL',
           error: outcome.error ?? null,
@@ -475,15 +519,16 @@ export class VerificationService {
   }
 
   /**
-   * Stores a step's provider outcome. The inquiry result is upserted because a
-   * retried step already has a row from the previous attempt (`requestStepId`
-   * is unique); a plain create would fail and leave the step stuck.
+   * Stores a step's provider outcome. Each attempt is appended as its own
+   * inquiry log row so admins and users can see the full retry history,
+   * including the provider response.
    */
   private async persistStepOutcome(
     step: { id: string; inquiryServiceId: string; inquiryService: InquiryService },
     userId: string,
     input: Record<string, unknown>,
     resultJson: Prisma.InputJsonValue | typeof Prisma.JsonNull,
+    attempt: number,
     outcome: {
       success: boolean;
       failureKind?: 'TECHNICAL' | 'REJECTED' | null;
@@ -499,6 +544,8 @@ export class VerificationService {
       input: input as Prisma.InputJsonValue,
       result: resultJson,
       success: outcome.success,
+      failureKind: outcome.success ? null : (outcome.failureKind ?? 'TECHNICAL'),
+      attempt,
       error: outcome.error ?? null,
     };
 
@@ -521,11 +568,7 @@ export class VerificationService {
               completedAt: new Date(),
             },
       }),
-      this.prisma.inquiryResult.upsert({
-        where: { requestStepId: step.id },
-        create: data,
-        update: { ...data, createdAt: new Date() },
-      }),
+      this.prisma.inquiryResult.create({ data }),
     ]);
   }
 
@@ -698,6 +741,7 @@ export class VerificationService {
       title: config.title,
       description: config.description,
       isActive: config.isActive,
+      maxRetries: config.maxRetries,
       steps: config.steps.map((step) => ({
         id: step.id,
         sortOrder: step.sortOrder,
@@ -737,6 +781,7 @@ export class VerificationService {
           ...(dto.title !== undefined ? { title: dto.title } : {}),
           ...(dto.description !== undefined ? { description: dto.description } : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          ...(dto.maxRetries !== undefined ? { maxRetries: dto.maxRetries } : {}),
         },
       });
       await tx.verificationConfigStep.deleteMany({ where: { configId: config.id } });
@@ -751,6 +796,78 @@ export class VerificationService {
       }
     });
     return this.adminGetConfigs();
+  }
+
+  async adminListResults() {
+    const rows = await this.prisma.inquiryResult.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+      include: {
+        inquiryService: { select: { title: true, provider: true, code: true } },
+        user: { select: { id: true, displayName: true, phone: true, email: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      user: row.user,
+      title: row.inquiryService.title,
+      provider: row.provider,
+      code: row.code,
+      input: row.input,
+      result: row.result,
+      success: row.success,
+      failureKind: row.failureKind,
+      attempt: row.attempt,
+      error: row.error,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  private buildTicketDraft(request: {
+    id: string;
+    type: VerificationType;
+    attemptCount: number;
+    maxRetries: number;
+    steps: {
+      status: string;
+      failureKind: string | null;
+      error: string | null;
+      inquiryService: { title: string };
+    }[];
+  }) {
+    const failedSteps = request.steps.filter((step) => step.status !== 'COMPLETED');
+    const attempts = Math.max(1, request.attemptCount);
+    const lines = [
+      'سلام،',
+      `استعلام احراز هویت «${TYPE_LABELS[request.type]}» پس از ${attempts.toLocaleString(
+        'fa-IR',
+      )} تلاش ناموفق بود و به سقف تلاش مجدد (${request.maxRetries.toLocaleString(
+        'fa-IR',
+      )} بار) رسیده است.`,
+      '',
+      `شناسه درخواست: ${request.id}`,
+      `نوع احراز هویت: ${TYPE_LABELS[request.type]}`,
+      '',
+      'مراحل ناموفق:',
+      ...failedSteps.map((step, index) => {
+        const kind =
+          step.failureKind === 'REJECTED'
+            ? 'عدم تطبیق اطلاعات'
+            : step.failureKind === 'TECHNICAL'
+              ? 'خطای سرویس استعلام'
+              : 'خطای نامشخص';
+        return `${index + 1}. ${step.inquiryService.title} — ${kind}${
+          step.error ? `: ${step.error}` : ''
+        }`;
+      }),
+      '',
+      'لطفاً بررسی و راهنمایی کنید. با تشکر.',
+    ];
+    return {
+      subject: `پیگیری خطای استعلام ${TYPE_LABELS[request.type]} - ${request.id.slice(0, 8)}`,
+      message: lines.join('\n'),
+      category: 'TECHNICAL' as const,
+    };
   }
 
   private async requireOwned(userId: string, id: string) {
@@ -827,6 +944,8 @@ export class VerificationService {
     type: VerificationType;
     status: string;
     totalToman: number;
+    maxRetries: number;
+    attemptCount: number;
     createdAt: Date;
     updatedAt: Date;
     steps: {
@@ -845,14 +964,22 @@ export class VerificationService {
   }) {
     const pendingSteps = request.steps.filter((step) => step.status !== 'COMPLETED');
     const needsPayment = pendingSteps.some((step) => step.failureKind === 'REJECTED');
+    const retriesUsed = Math.max(0, request.attemptCount - 1);
+    const retriesRemaining = Math.max(0, request.maxRetries - retriesUsed);
+    const retryLimitReached =
+      request.status === 'FAILED' && pendingSteps.length > 0 && retriesRemaining === 0;
     const retry =
-      request.status === 'FAILED' && pendingSteps.length > 0
+      request.status === 'FAILED' && pendingSteps.length > 0 && retriesRemaining > 0
         ? {
             kind: needsPayment ? ('PAID' as const) : ('FREE' as const),
             amountToman: needsPayment
               ? pendingSteps.reduce((sum, step) => sum + step.priceToman, 0)
               : 0,
           }
+        : null;
+    const ticketDraft =
+      request.status === 'FAILED' && pendingSteps.length > 0
+        ? this.buildTicketDraft(request)
         : null;
 
     return {
@@ -861,7 +988,13 @@ export class VerificationService {
       typeLabel: TYPE_LABELS[request.type],
       status: request.status,
       totalToman: request.totalToman,
+      maxRetries: request.maxRetries,
+      attemptCount: request.attemptCount,
+      retriesUsed,
+      retriesRemaining,
+      retryLimitReached,
       retry,
+      ticketDraft,
       createdAt: request.createdAt,
       updatedAt: request.updatedAt,
       steps: request.steps.map((step) => ({
@@ -913,4 +1046,79 @@ function normalizeStoredInput(
     if (value !== undefined) output[field.key] = providerValueFor(field, value);
   }
   return output;
+}
+
+function findIdentityPayload(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object') return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findIdentityPayload(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    ['first_name', 'firstName', 'last_name', 'lastName', 'father_name', 'fatherName'].some(
+      (key) => typeof record[key] === 'string' && (record[key] as string).trim() !== '',
+    )
+  ) {
+    return record;
+  }
+  for (const key of ['response_body', 'data', 'result', 'payload']) {
+    const found = findIdentityPayload(record[key]);
+    if (found) return found;
+  }
+  return null;
+}
+
+function readString(record: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim() !== '') return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  }
+  return null;
+}
+
+function extractIdentity(result: Prisma.JsonValue, input: Record<string, unknown> | null) {
+  const data = findIdentityPayload(result);
+  if (!data) return null;
+
+  const firstName = readString(data, ['first_name', 'firstName', 'firstname']);
+  const lastName = readString(data, ['last_name', 'lastName', 'lastname', 'family']);
+  const fatherName = readString(data, ['father_name', 'fatherName']);
+  if (!firstName && !lastName && !fatherName) return null;
+
+  const nationalCode =
+    readString(data, ['national_code', 'nationalCode', 'nationalId']) ??
+    (input ? readString(input, ['national_code', 'nationalCode', 'nationalId']) : null);
+  const birthDate = input ? readString(input, ['birth_date', 'birthDate', 'date']) : null;
+  const genderValue = input?.['gender'];
+  const gender =
+    genderValue === true || genderValue === 'male' || genderValue === 'M'
+      ? 'male'
+      : genderValue === false || genderValue === 'female' || genderValue === 'F'
+        ? 'female'
+        : null;
+  const alive =
+    typeof data.alive === 'boolean'
+      ? data.alive
+      : typeof data.is_dead === 'boolean'
+        ? !data.is_dead
+        : null;
+  const matched = typeof data.matched === 'boolean' ? data.matched : null;
+
+  return {
+    firstName,
+    lastName,
+    fullName: [firstName, lastName].filter(Boolean).join(' ') || null,
+    fatherName,
+    nationalCode,
+    birthDate,
+    gender,
+    genderLabel: gender === 'male' ? 'مرد' : gender === 'female' ? 'زن' : null,
+    alive,
+    matched,
+  };
 }
