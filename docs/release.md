@@ -29,6 +29,20 @@ The script builds the images, backs up the production database, transfers the
 images over SSH, runs `prisma migrate deploy`, restarts `api`/`web`, waits for
 `/api/v1/health`, and prunes unused images and build cache on the server.
 
+### Live progress (local only)
+
+When `scripts/deploy.sh` runs in an interactive terminal it renders a live
+progress bar with the overall percentage, the current step, a spinner, elapsed
+time and the duration of every finished step, followed by a summary. This UI is
+a local-only convenience: it is disabled automatically when stdout is not a TTY
+(CI, redirected logs) or when the script runs over SSH, so it never affects the
+server.
+
+```bash
+DEPLOY_PROGRESS=0 scripts/deploy.sh   # plain, line-by-line output
+DEPLOY_DRY_RUN=1 scripts/deploy.sh    # preview the progress bar, no server calls
+```
+
 ## Database safety
 
 - The production database must never be wiped or reset.
