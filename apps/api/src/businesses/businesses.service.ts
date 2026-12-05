@@ -138,9 +138,11 @@ export class BusinessesService {
       this.resolveCategory(dto.categorySlug),
     ]);
     const slug = await this.uniqueNumericSlug();
+    const userPhone = await this.userPhone(userId);
     const cardInput = {
       ...(dto.card ?? {}),
       headline: dto.card?.headline?.trim() || dto.name.trim(),
+      phone: userPhone,
     };
 
     const business = await this.prisma.business.create({
@@ -184,8 +186,12 @@ export class BusinessesService {
       data.category = categoryId ? { connect: { id: categoryId } } : { disconnect: true };
     }
     if (dto.card) {
+      const userPhone = await this.userPhone(userId);
       data.card = {
-        upsert: { create: this.cardData(dto.card), update: this.cardData(dto.card) },
+        upsert: {
+          create: this.cardData({ ...dto.card, phone: userPhone }),
+          update: this.cardData({ ...dto.card, phone: userPhone }),
+        },
       };
     }
     if (dto.bioLink) {
@@ -455,6 +461,15 @@ export class BusinessesService {
       });
     }
     return category.id;
+  }
+
+  /** The card phone is always the owner's verified login phone, never client input. */
+  private async userPhone(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { phone: true },
+    });
+    return user?.phone ?? null;
   }
 
   /** Business URLs are a short, unique 5-digit number chosen by the server. */
