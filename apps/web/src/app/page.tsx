@@ -1,21 +1,15 @@
 import Link from 'next/link';
-import {
-  ArrowLeft,
-  BadgeCheck,
-  CreditCard,
-  LayoutPanelTop,
-  Link2,
-  Sparkles,
-  Star,
-} from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CreditCard, LayoutPanelTop, Link2 } from 'lucide-react';
+import { HeroSearch } from '@/components/home/hero-search';
+import { LatestBusinesses } from '@/components/home/latest-businesses';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { JsonLd } from '@/components/seo/json-ld';
-import { Badge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { faqJsonLd, organizationJsonLd, websiteJsonLd } from '@/lib/seo';
-import { faDecimal } from '@/lib/utils';
+import { getBusinessCards, getDirectoryFilters } from '@/lib/server-api';
+import { faNumber } from '@/lib/utils';
 
 const features = [
   {
@@ -43,12 +37,6 @@ const plans = [
   { title: 'مصرفی', note: 'پرداخت به‌ازای استفاده' },
 ];
 
-const stats = [
-  { value: '۳', label: 'نوع صفحه برای هر کسب‌وکار' },
-  { value: '۱–۵', label: 'امتیاز ستاره‌ای' },
-  { value: '۲۴/۷', label: 'نمایش آنلاین' },
-];
-
 const faqs = [
   {
     question: 'شمالی‌کارد چه چیزی به کسب‌وکار من می‌دهد؟',
@@ -72,84 +60,40 @@ const faqs = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const [latest, filters] = await Promise.all([
+    getBusinessCards({ sort: 'newest', limit: '8' }),
+    getDirectoryFilters(),
+  ]);
+  const latestItems = latest?.items ?? [];
+  const cities = filters?.cities ?? [];
+  const categories = filters?.categories ?? [];
+  const facts = [
+    `${faNumber(latest?.meta.total ?? latestItems.length)} کسب‌وکار فعال`,
+    `${faNumber(cities.length)} شهر`,
+    `${faNumber(categories.length)} دسته‌بندی`,
+  ];
+
   return (
     <>
       <JsonLd data={[organizationJsonLd, websiteJsonLd, faqJsonLd(faqs)]} />
       <SiteHeader />
       <main>
-        <section className="mx-auto grid w-full max-w-6xl gap-10 px-4 pb-10 pt-12 sm:pt-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-          <div className="space-y-6">
-            <Badge
-              variant="brand"
-              className="rounded-full border border-brand/30 bg-brand/10 px-3 py-1"
-            >
-              <Sparkles className="me-1 size-3.5" aria-hidden />
-              پلتفرم معرفی و تبلیغ کسب‌وکار
-            </Badge>
-            <h1 className="text-3xl font-bold leading-[1.35] sm:text-5xl sm:leading-[1.25]">
+        <HeroSearch
+          title={
+            <>
               کسب‌وکارت را در <span className="text-brand">یک کارت، یک لینک، یک صفحه</span> معرفی
               کن.
-            </h1>
-            <p className="max-w-xl text-base leading-8 text-muted-foreground">
-              شمالی‌کارد به هر کسب‌وکار یک کارت ویزیت دیجیتال، یک بیولینک و یک صفحه اختصاصی می‌دهد؛
-              با نظرات واقعی مشتریان، امتیاز ستاره‌ای و گالری تصاویر.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Link href="/auth" className={buttonClasses('default', 'lg')}>
-                ساخت کسب‌وکار رایگان
-                <ArrowLeft className="size-4" aria-hidden />
-              </Link>
-              <Link href="/directory/business-cards" className={buttonClasses('outline', 'lg')}>
-                مشاهده دایرکتوری
-              </Link>
-            </div>
-            <dl className="grid max-w-lg grid-cols-3 gap-3 pt-2 text-center">
-              {stats.map((stat) => (
-                <div key={stat.label} className="rounded-surface bg-secondary px-2 py-3">
-                  <dt className="text-xl font-bold text-brand">{stat.value}</dt>
-                  <dd className="mt-1 text-xs leading-5 text-muted-foreground">{stat.label}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+            </>
+          }
+          description="شمالی‌کارد به هر کسب‌وکار یک کارت ویزیت دیجیتال، یک بیولینک و یک صفحه اختصاصی می‌دهد؛ با نظرات واقعی مشتریان، امتیاز ستاره‌ای و گالری تصاویر."
+          cities={cities}
+          categories={categories}
+          popular={categories.slice(0, 6)}
+          facts={facts}
+        />
 
-          <Card className="mx-auto w-full max-w-sm space-y-4 p-5">
-            <div className="flex items-center gap-3">
-              <div className="grid size-14 place-items-center rounded-control bg-brand text-2xl font-bold text-brand-foreground">
-                ش
-              </div>
-              <div className="min-w-0">
-                <p className="truncate font-bold">کافه شمالی</p>
-                <p className="text-xs text-muted-foreground">کافه · ساری</p>
-              </div>
-              <Badge
-                variant="warning"
-                className="ms-auto gap-1 rounded-full bg-warning/10 px-2 py-1"
-              >
-                <Star className="size-3 fill-current" aria-hidden />
-                {faDecimal(4.8)}
-              </Badge>
-            </div>
-            <p className="text-sm leading-7 text-muted-foreground">
-              قهوه تازه، فضای دنج و میزهای کار. اینجا یک نمونه از صفحه اختصاصی کسب‌وکار است.
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {['کارت ویزیت', 'بیولینک', 'صفحه اختصاصی'].map((label) => (
-                <div
-                  key={label}
-                  className="rounded-control bg-secondary px-2 py-3 text-center text-xs font-semibold"
-                >
-                  {label}
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="h-20 rounded-control bg-secondary" />
-              <div className="h-20 rounded-control bg-secondary" />
-            </div>
-          </Card>
-        </section>
+        <LatestBusinesses items={latestItems} />
 
         <section id="plans" className="mx-auto w-full max-w-6xl px-4 py-12">
           <div className="grid gap-4 md:grid-cols-3">
