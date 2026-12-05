@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api';
 import { linkTypeMeta } from '@/lib/link-types';
 import { useSession } from '@/lib/use-session';
@@ -64,6 +64,41 @@ function toFormState(initial?: BusinessDetail | null): FormState {
   };
 }
 
+const NEW_DRAFT_KEY = 'shomalicard:business-new-draft:v1';
+
+function readNewDraft(): FormState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(NEW_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FormState>;
+    if (!parsed || typeof parsed.name !== 'string') return null;
+    return {
+      ...toFormState(null),
+      ...parsed,
+      links: Array.isArray(parsed.links) ? parsed.links : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeNewDraft(form: FormState) {
+  try {
+    window.sessionStorage.setItem(NEW_DRAFT_KEY, JSON.stringify(form));
+  } catch {
+    // ignore storage errors (private mode, quota)
+  }
+}
+
+function clearNewDraft() {
+  try {
+    window.sessionStorage.removeItem(NEW_DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function nullable(value: string): string | null {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
@@ -105,6 +140,20 @@ export function BusinessForm({
     initialCard ? 'current' : null,
   );
   const [selectedCard, setSelectedCard] = useState<typeof initialCard>(initialCard);
+
+  const draftLoaded = useRef(false);
+  useEffect(() => {
+    if (initial) return;
+    if (!draftLoaded.current) {
+      draftLoaded.current = true;
+      const draft = readNewDraft();
+      if (draft) {
+        setForm(draft);
+        return;
+      }
+    }
+    writeNewDraft(form);
+  }, [form, initial]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -211,6 +260,7 @@ export function BusinessForm({
 
     try {
       await onSubmit(input);
+      if (!initial) clearNewDraft();
     } catch (submitError) {
       setError(
         submitError instanceof ApiError

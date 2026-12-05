@@ -120,9 +120,11 @@ function ticketHref(draft: { subject: string; message: string; category: string 
 export function VerificationFlow({
   initial,
   paymentSuccess = false,
+  returnTo = null,
 }: {
   initial: VerificationRequest;
   paymentSuccess?: boolean;
+  returnTo?: string | null;
 }) {
   const router = useRouter();
   const session = useSession();
@@ -132,6 +134,43 @@ export function VerificationFlow({
   const [submitting, setSubmitting] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [safeReturn, setSafeReturn] = useState<string | null>(null);
+
+  const returnKey = `shomalicard:verification-return:${initial.id}`;
+
+  useEffect(() => {
+    const isSafe = (value: string | null): value is string =>
+      Boolean(value && value.startsWith('/') && !value.startsWith('//'));
+    if (isSafe(returnTo)) {
+      try {
+        window.sessionStorage.setItem(returnKey, returnTo);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    let candidate = returnTo;
+    if (!candidate) {
+      try {
+        candidate = window.sessionStorage.getItem(returnKey);
+      } catch {
+        candidate = null;
+      }
+    }
+    if (isSafe(candidate)) setSafeReturn(candidate);
+  }, [returnTo, returnKey]);
+
+  useEffect(() => {
+    if (!safeReturn || request.status !== 'COMPLETED') return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.removeItem(returnKey);
+      } catch {
+        // ignore
+      }
+      router.replace(safeReturn);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [safeReturn, request.status, returnKey, router]);
 
   const accountPhone = session.status === 'ready' ? session.user.phone : null;
   const fields = useMemo(() => mergeFields(request.steps), [request.steps]);
@@ -329,6 +368,14 @@ export function VerificationFlow({
       {request.status === 'COMPLETED' || request.status === 'FAILED' ? (
         <Card className="space-y-4 p-5">
           <h2 className="font-bold">نتیجه استعلام‌ها</h2>
+          {safeReturn && request.status === 'COMPLETED' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-success/30 bg-success/5 p-3 text-sm">
+              <span>احراز هویت با موفقیت انجام شد؛ اطلاعات کسب‌وکار شما حفظ شده است.</span>
+              <Link href={safeReturn} className={buttonClasses('default', 'sm')}>
+                بازگشت و ادامهٔ ثبت کسب‌وکار
+              </Link>
+            </div>
+          ) : null}
           {request.status === 'FAILED' ? (
             <div className="space-y-2 rounded-control border border-warning/30 bg-warning/5 p-3 text-sm">
               {request.retry ? (

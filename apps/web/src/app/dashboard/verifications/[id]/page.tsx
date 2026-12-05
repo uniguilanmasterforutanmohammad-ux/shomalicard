@@ -54,6 +54,7 @@ export default function VerificationDetailPage() {
         <VerificationFlow
           initial={request}
           paymentSuccess={searchParams.get('payment') === 'success'}
+          returnTo={searchParams.get('returnTo')}
         />
       ) : null}
     </div>
