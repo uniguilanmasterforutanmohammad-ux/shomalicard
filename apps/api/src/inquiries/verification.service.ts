@@ -413,65 +413,43 @@ export class VerificationService {
           ? Prisma.JsonNull
           : (outcome.data as Prisma.InputJsonValue);
 
-      if (outcome.ok) {
-        await this.prisma.$transaction([
-          this.prisma.verificationRequestStep.update({
+      try {
+        if (outcome.ok) {
+          await this.persistStepOutcome(step, request.userId, input, resultJson, { success: true });
+          continue;
+        }
+
+        // First failure stops the chain: later inquiries only run after the
+        // previous one is confirmed.
+        allCompleted = false;
+        await this.persistStepOutcome(step, request.userId, input, resultJson, {
+          success: false,
+          failureKind: outcome.failureKind ?? 'TECHNICAL',
+          error: outcome.error ?? null,
+        });
+        break;
+      } catch (error) {
+        // Persisting the provider outcome failed (e.g. a transient DB error).
+        // Record a technical failure so the request never stays in PROCESSING.
+        this.logger.error(
+          `Failed to persist inquiry outcome for step ${step.id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        allCompleted = false;
+        await this.prisma.verificationRequestStep
+          .update({
             where: { id: step.id },
             data: {
-              status: 'COMPLETED',
-              failureKind: null,
-              result: resultJson,
-              error: null,
+              status: 'FAILED',
+              failureKind: 'TECHNICAL',
+              error: 'ثبت نتیجه استعلام ناموفق بود. لطفاً دوباره تلاش کنید.',
               completedAt: new Date(),
             },
-          }),
-          this.prisma.inquiryResult.create({
-            data: {
-              userId: request.userId,
-              inquiryServiceId: step.inquiryServiceId,
-              requestStepId: step.id,
-              provider: step.inquiryService.provider,
-              code: step.inquiryService.code,
-              input: input as Prisma.InputJsonValue,
-              result: resultJson,
-              success: true,
-              error: null,
-            },
-          }),
-        ]);
-        continue;
+          })
+          .catch(() => undefined);
+        break;
       }
-
-      // First failure stops the chain: later inquiries only run after the
-      // previous one is confirmed.
-      allCompleted = false;
-      const failureKind = outcome.failureKind ?? 'TECHNICAL';
-      await this.prisma.$transaction([
-        this.prisma.verificationRequestStep.update({
-          where: { id: step.id },
-          data: {
-            status: 'FAILED',
-            failureKind,
-            result: resultJson,
-            error: outcome.error ?? null,
-            completedAt: new Date(),
-          },
-        }),
-        this.prisma.inquiryResult.create({
-          data: {
-            userId: request.userId,
-            inquiryServiceId: step.inquiryServiceId,
-            requestStepId: step.id,
-            provider: step.inquiryService.provider,
-            code: step.inquiryService.code,
-            input: input as Prisma.InputJsonValue,
-            result: resultJson,
-            success: false,
-            error: outcome.error ?? null,
-          },
-        }),
-      ]);
-      break;
     }
 
     const status = allCompleted ? 'COMPLETED' : 'FAILED';
@@ -494,6 +472,61 @@ export class VerificationService {
     } catch (error) {
       this.logger.warn(`Verification notification failed: ${String(error)}`);
     }
+  }
+
+  /**
+   * Stores a step's provider outcome. The inquiry result is upserted because a
+   * retried step already has a row from the previous attempt (`requestStepId`
+   * is unique); a plain create would fail and leave the step stuck.
+   */
+  private async persistStepOutcome(
+    step: { id: string; inquiryServiceId: string; inquiryService: InquiryService },
+    userId: string,
+    input: Record<string, unknown>,
+    resultJson: Prisma.InputJsonValue | typeof Prisma.JsonNull,
+    outcome: {
+      success: boolean;
+      failureKind?: 'TECHNICAL' | 'REJECTED' | null;
+      error?: string | null;
+    },
+  ): Promise<void> {
+    const data = {
+      userId,
+      inquiryServiceId: step.inquiryServiceId,
+      requestStepId: step.id,
+      provider: step.inquiryService.provider,
+      code: step.inquiryService.code,
+      input: input as Prisma.InputJsonValue,
+      result: resultJson,
+      success: outcome.success,
+      error: outcome.error ?? null,
+    };
+
+    await this.prisma.$transaction([
+      this.prisma.verificationRequestStep.update({
+        where: { id: step.id },
+        data: outcome.success
+          ? {
+              status: 'COMPLETED',
+              failureKind: null,
+              result: resultJson,
+              error: null,
+              completedAt: new Date(),
+            }
+          : {
+              status: 'FAILED',
+              failureKind: outcome.failureKind ?? 'TECHNICAL',
+              result: resultJson,
+              error: outcome.error ?? null,
+              completedAt: new Date(),
+            },
+      }),
+      this.prisma.inquiryResult.upsert({
+        where: { requestStepId: step.id },
+        create: data,
+        update: { ...data, createdAt: new Date() },
+      }),
+    ]);
   }
 
   /**

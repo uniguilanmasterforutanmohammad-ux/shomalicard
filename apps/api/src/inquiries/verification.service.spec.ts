@@ -369,3 +369,105 @@ describe('VerificationService.failStaleProcessing', () => {
     });
   });
 });
+
+describe('VerificationService.processRequest', () => {
+  it('upserts the inquiry result so a retried step does not get stuck', async () => {
+    const fields = [
+      { key: 'national_code', label: 'کد ملی', type: 'nationalId', required: true },
+      { key: 'birth_date', label: 'تاریخ تولد', type: 'date', required: true },
+      {
+        key: 'gender',
+        label: 'جنسیت',
+        type: 'select',
+        required: true,
+        options: [
+          { value: 'male', label: 'مرد', providerValue: true },
+          { value: 'female', label: 'زن', providerValue: false },
+        ],
+      },
+    ];
+    const step = {
+      id: 'step-1',
+      sortOrder: 0,
+      status: 'PENDING',
+      failureKind: null,
+      input: { national_code: '2270029542', birth_date: '1369/10/17', gender: 'female' },
+      result: null,
+      error: null,
+      priceToman: 1000,
+      startedAt: null,
+      completedAt: null,
+      inquiryService: {
+        id: 'svc-1',
+        provider: 'ZOHAL',
+        code: '/api/v0/services/inquiry/national_identity_inquiry',
+        title: 'استعلام کد ملی (زحل)',
+        description: null,
+        fields,
+        priceToman: 1000,
+        isActive: true,
+        productCode: null,
+        syncedAt: null,
+        sortOrder: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    };
+    const request = {
+      id: 'req-1',
+      userId: 'user-1',
+      type: 'WHITE_TICK',
+      status: 'PAID',
+      totalToman: 1000,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      steps: [step],
+    };
+    const prisma = {
+      verificationRequest: {
+        findUnique: vi.fn().mockResolvedValue(request),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      verificationRequestStep: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      inquiryResult: {
+        upsert: vi.fn().mockResolvedValue({}),
+        create: vi.fn(),
+      },
+      $transaction: vi.fn().mockResolvedValue([]),
+    };
+    const provider = {
+      call: vi.fn().mockResolvedValue({
+        ok: true,
+        data: { response_body: { data: { matched: true } } },
+        status: 200,
+      }),
+    };
+    const notifications = { notify: vi.fn().mockResolvedValue(undefined) };
+    const service = new VerificationService(
+      prisma as never,
+      provider as never,
+      {} as never,
+      notifications as never,
+      {} as never,
+    );
+
+    await service.processRequest('req-1');
+
+    expect(provider.call).toHaveBeenCalledWith(
+      'ZOHAL',
+      '/api/v0/services/inquiry/national_identity_inquiry',
+      expect.objectContaining({ gender: false }),
+    );
+    expect(prisma.inquiryResult.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { requestStepId: 'step-1' } }),
+    );
+    expect(prisma.inquiryResult.create).not.toHaveBeenCalled();
+    expect(prisma.verificationRequest.update).toHaveBeenLastCalledWith({
+      where: { id: 'req-1' },
+      data: { status: 'COMPLETED' },
+    });
+  });
+});
