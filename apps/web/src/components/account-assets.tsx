@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, CreditCard, Loader2, Phone, Plus } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { formatToman } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import type {
   AccountAssetPrices,
   AccountAssets,
+  AssetInquiryRecord,
   CheckoutResult,
   UserBankCardRecord,
   UserPhoneRecord,
@@ -27,8 +28,10 @@ export function useAccountAssets() {
       setAssets(next);
       setPrices(priceInfo);
       setError(null);
+      return next;
     } catch (loadError) {
       setError(loadError instanceof ApiError ? loadError.message : 'دریافت اطلاعات ناموفق بود.');
+      return null;
     } finally {
       setLoading(false);
     }
@@ -45,6 +48,29 @@ export function useAccountAssets() {
   }, [refresh]);
 
   return { assets, prices, error, loading, refresh };
+}
+
+const INQUIRY_TERMINAL = new Set(['COMPLETED', 'FAILED']);
+
+/**
+ * Polls an asset inquiry until it reaches a terminal state. Used on pages that
+ * must stay put (e.g. the business form) while payment happens in another tab.
+ */
+async function waitForInquiry(
+  id: string,
+  shouldStop: () => boolean,
+): Promise<AssetInquiryRecord | null> {
+  for (let attempt = 0; attempt < 180; attempt += 1) {
+    if (shouldStop()) return null;
+    try {
+      const record = await api.assetInquiry(id);
+      if (INQUIRY_TERMINAL.has(record.status)) return record;
+    } catch {
+      // transient network error; keep polling
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  return null;
 }
 
 function openPaymentTab(newTab: boolean): Window | null {
@@ -89,22 +115,57 @@ export function PhoneAssets({
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const stopRef = useRef(false);
+
+  async function finishInquiry(record: AssetInquiryRecord | null) {
+    if (!record) {
+      setFormError(
+        'زمان انتظار برای نتیجه استعلام به پایان رسید. اگر پرداخت انجام شده، نتیجه در پروفایل نمایش داده می‌شود.',
+      );
+      return;
+    }
+    if (record.status === 'COMPLETED') {
+      await refresh();
+      setMessage('شماره تأیید و در پروفایل شما ذخیره شد.');
+      setPhone('');
+      setOpen(false);
+    } else {
+      setFormError(record.error ?? 'استعلام شماره ناموفق بود.');
+    }
+  }
 
   async function submit() {
     const tab = openPaymentTab(newTab);
+    stopRef.current = false;
     setBusy(true);
     setFormError(null);
     setMessage(null);
     try {
       const result = await api.addAccountPhone(phone);
-      const outcome = await beginCheckout(result, newTab, tab);
-      if (outcome === 'done') {
+      if (result.applied) {
+        tab?.close();
+        if (result.inquiryId) {
+          setPolling(true);
+          const record = await waitForInquiry(result.inquiryId, () => stopRef.current);
+          setPolling(false);
+          await finishInquiry(record);
+          return;
+        }
         await refresh();
         setMessage('شماره تأیید و در پروفایل شما ذخیره شد.');
         setPhone('');
         setOpen(false);
+        return;
+      }
+      await beginCheckout(result, newTab, tab);
+      if (result.inquiryId && newTab) {
+        setPolling(true);
+        const record = await waitForInquiry(result.inquiryId, () => stopRef.current);
+        setPolling(false);
+        await finishInquiry(record);
       } else {
         setMessage('پس از تکمیل پرداخت، شماره استعلام و در پروفایل ذخیره می‌شود.');
       }
@@ -113,6 +174,7 @@ export function PhoneAssets({
       setFormError(submitError instanceof ApiError ? submitError.message : 'ثبت شماره ناموفق بود.');
     } finally {
       setBusy(false);
+      setPolling(false);
     }
   }
 
@@ -180,6 +242,25 @@ export function PhoneAssets({
         </div>
       ) : null}
 
+      {polling ? (
+        <Alert variant="info" title="در حال بررسی نتیجه استعلام…">
+          <span className="flex items-center gap-2">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            پس از تکمیل پرداخت در تب جدید، نتیجه به‌صورت خودکار همین‌جا نمایش داده می‌شود.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mt-2"
+            onClick={() => {
+              stopRef.current = true;
+            }}
+          >
+            توقف انتظار
+          </Button>
+        </Alert>
+      ) : null}
+
       {message ? <Alert variant="success" title={message} /> : null}
       {formError ? (
         <Alert variant="destructive" title="خطا">
@@ -233,22 +314,60 @@ export function BankCardAssets({
   const [open, setOpen] = useState(false);
   const [cardNumber, setCardNumber] = useState('');
   const [busy, setBusy] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const stopRef = useRef(false);
+
+  async function finishInquiry(record: AssetInquiryRecord | null) {
+    if (!record) {
+      setFormError(
+        'زمان انتظار برای نتیجه استعلام به پایان رسید. اگر پرداخت انجام شده، نتیجه در پروفایل نمایش داده می‌شود.',
+      );
+      return;
+    }
+    if (record.status === 'COMPLETED') {
+      const next = await refresh();
+      const normalized = cardNumber.replace(/\D/g, '');
+      const created = next?.bankCards.find((card) => card.cardNumber === normalized);
+      if (selectable && created) onSelect?.(created);
+      setMessage('کارت تأیید و در پروفایل شما ذخیره شد.');
+      setCardNumber('');
+      setOpen(false);
+    } else {
+      setFormError(record.error ?? 'استعلام کارت ناموفق بود.');
+    }
+  }
 
   async function submit() {
     const tab = openPaymentTab(newTab);
+    stopRef.current = false;
     setBusy(true);
     setFormError(null);
     setMessage(null);
     try {
       const result = await api.addAccountBankCard(cardNumber);
-      const outcome = await beginCheckout(result, newTab, tab);
-      if (outcome === 'done') {
+      if (result.applied) {
+        tab?.close();
+        if (result.inquiryId) {
+          setPolling(true);
+          const record = await waitForInquiry(result.inquiryId, () => stopRef.current);
+          setPolling(false);
+          await finishInquiry(record);
+          return;
+        }
         await refresh();
         setMessage('کارت تأیید و در پروفایل شما ذخیره شد.');
         setCardNumber('');
         setOpen(false);
+        return;
+      }
+      await beginCheckout(result, newTab, tab);
+      if (result.inquiryId && newTab) {
+        setPolling(true);
+        const record = await waitForInquiry(result.inquiryId, () => stopRef.current);
+        setPolling(false);
+        await finishInquiry(record);
       } else {
         setMessage('پس از تکمیل پرداخت، کارت استعلام و در پروفایل ذخیره می‌شود.');
       }
@@ -257,6 +376,7 @@ export function BankCardAssets({
       setFormError(submitError instanceof ApiError ? submitError.message : 'ثبت کارت ناموفق بود.');
     } finally {
       setBusy(false);
+      setPolling(false);
     }
   }
 
@@ -399,6 +519,25 @@ export function BankCardAssets({
                 ثبت و استعلام
               </Button>
             </div>
+          ) : null}
+
+          {polling ? (
+            <Alert variant="info" title="در حال بررسی نتیجه استعلام…">
+              <span className="flex items-center gap-2">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                پس از تکمیل پرداخت در تب جدید، نتیجه به‌صورت خودکار همین‌جا نمایش داده می‌شود.
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-2"
+                onClick={() => {
+                  stopRef.current = true;
+                }}
+              >
+                توقف انتظار
+              </Button>
+            </Alert>
           ) : null}
 
           {message ? <Alert variant="success" title={message} /> : null}

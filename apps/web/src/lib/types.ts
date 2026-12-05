@@ -412,6 +412,7 @@ export type CheckoutResult =
       paymentId: string;
       gatewayUrl: string;
       amountToman: number;
+      inquiryId?: string;
     };
 
 export interface PaypingCatalogItem {

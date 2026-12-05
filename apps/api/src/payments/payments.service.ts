@@ -30,6 +30,7 @@ export type CheckoutResult =
       paymentId: string;
       gatewayUrl: string;
       amountToman: number;
+      inquiryId?: string;
     };
 
 export interface PaymentCallbackResult {
@@ -397,6 +398,7 @@ export class PaymentsService {
         paymentId: updated.id,
         gatewayUrl,
         amountToman: input.amountToman,
+        ...(input.assetInquiryId ? { inquiryId: input.assetInquiryId } : {}),
       };
     }
 
@@ -420,6 +422,7 @@ export class PaymentsService {
         paymentId: payment.id,
         gatewayUrl: gateway.url,
         amountToman: input.amountToman,
+        ...(input.assetInquiryId ? { inquiryId: input.assetInquiryId } : {}),
       };
     } catch (error) {
       await this.markFailed(
