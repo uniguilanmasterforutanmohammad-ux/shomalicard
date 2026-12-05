@@ -12,7 +12,6 @@ import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import type {
-  AdminInquiryResult,
   AdminInquiryService,
   AdminVerificationConfig,
   VerificationType,
@@ -26,25 +25,23 @@ const TYPE_LABELS: Record<VerificationType, string> = {
 export default function AdminInquiriesPage() {
   const [services, setServices] = useState<AdminInquiryService[] | null>(null);
   const [configs, setConfigs] = useState<AdminVerificationConfig[] | null>(null);
-  const [results, setResults] = useState<AdminInquiryResult[] | null>(null);
   const [draftConfigs, setDraftConfigs] = useState<Record<string, string[]>>({});
   const [retryLimits, setRetryLimits] = useState<Record<string, string>>({});
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [syncFailures, setSyncFailures] = useState<{ title: string; message?: string }[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [serviceList, configList, resultList] = await Promise.all([
+    const [serviceList, configList] = await Promise.all([
       api.adminInquiryServices(),
       api.adminVerificationConfigs(),
-      api.adminInquiryResults(),
     ]);
     setServices(serviceList);
     setConfigs(configList);
-    setResults(resultList);
     setPrices(Object.fromEntries(serviceList.map((item) => [item.id, String(item.priceToman)])));
     setRetryLimits(
       Object.fromEntries(configList.map((config) => [config.type, String(config.maxRetries)])),
@@ -112,12 +109,18 @@ export default function AdminInquiriesPage() {
     setSyncing(true);
     setError(null);
     setNotice(null);
+    setSyncFailures([]);
     try {
       const result = await api.adminSyncInquiries();
       setNotice(
         `همگام‌سازی انجام شد — ایجاد: ${faNumber(result.created)}، به‌روزرسانی: ${faNumber(
           result.updated,
         )}، ناموفق: ${faNumber(result.failed)}`,
+      );
+      setSyncFailures(
+        result.items
+          .filter((item) => item.action === 'failed')
+          .map((item) => ({ title: item.title, message: item.message })),
       );
       await load();
     } catch (err) {
@@ -197,8 +200,21 @@ export default function AdminInquiriesPage() {
         </Alert>
       ) : null}
       {notice ? (
-        <Alert variant="success" title="انجام شد">
-          {notice}
+        <Alert
+          variant={syncFailures.length > 0 ? 'warning' : 'success'}
+          title={syncFailures.length > 0 ? 'همگام‌سازی با چند خطا انجام شد' : 'انجام شد'}
+        >
+          <p>{notice}</p>
+          {syncFailures.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1 pe-5 text-xs">
+              {syncFailures.map((item, index) => (
+                <li key={`${item.title}-${index}`}>
+                  <span className="font-semibold">{item.title}</span>
+                  {item.message ? ` — ${item.message}` : ''}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </Alert>
       ) : null}
 
@@ -401,86 +417,6 @@ export default function AdminInquiriesPage() {
         </div>
       )}
 
-      <Card className="space-y-4 p-5">
-        <div>
-          <h2 className="font-bold">لاگ استعلام‌ها</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            هر تلاش استعلام کاربران همراه با اطلاعات ارسالی و پاسخ سامانه در اینجا ثبت می‌شود.
-          </p>
-        </div>
-        {!results ? (
-          <Skeleton className="h-40" />
-        ) : (
-          <DataTable
-            rows={results.map((row) => ({
-              id: row.id,
-              user: row.user.displayName ?? row.user.phone ?? row.user.email ?? 'کاربر',
-              title: row.title,
-              provider: row.provider === 'API_IR' ? 'API.ir' : 'زحل',
-              status: row.success ? 'موفق' : 'ناموفق',
-              attempt: row.attempt,
-              date: new Date(row.createdAt).toLocaleDateString('fa-IR'),
-              input: row.input,
-              result: row.result,
-            }))}
-            rowKey={(row) => row.id}
-            pageSize={10}
-            searchKeys={['user', 'title', 'provider', 'status']}
-            searchPlaceholder="جست‌وجوی کاربر یا استعلام…"
-            columns={[
-              { key: 'user', header: 'کاربر' },
-              { key: 'title', header: 'استعلام' },
-              { key: 'provider', header: 'سرویس' },
-              {
-                key: 'status',
-                header: 'وضعیت',
-                cell: (row) => (
-                  <Badge variant={row.status === 'موفق' ? 'success' : 'destructive'}>
-                    {row.status}
-                  </Badge>
-                ),
-              },
-              {
-                key: 'attempt',
-                header: 'تلاش',
-                numeric: true,
-                cell: (row) => faNumber(row.attempt),
-              },
-              { key: 'date', header: 'تاریخ' },
-              {
-                key: 'input',
-                header: 'اطلاعات ارسالی',
-                cell: (row) => <JsonCell value={row.input} />,
-              },
-              {
-                key: 'result',
-                header: 'پاسخ سامانه',
-                cell: (row) => <JsonCell value={row.result} />,
-              },
-            ]}
-          />
-        )}
-      </Card>
     </div>
-  );
-}
-
-function JsonCell({ value }: { value: unknown }) {
-  const text =
-    value === null || value === undefined
-      ? '—'
-      : typeof value === 'string'
-        ? value
-        : JSON.stringify(value);
-  return (
-    <details className="max-w-56 text-xs">
-      <summary className="cursor-pointer text-muted-foreground">نمایش</summary>
-      <pre
-        dir="ltr"
-        className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-5"
-      >
-        {text}
-      </pre>
-    </details>
   );
 }

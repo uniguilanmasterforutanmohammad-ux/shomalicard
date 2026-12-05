@@ -45,6 +45,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { href: '/admin/reviews', label: 'نظرات', icon: Star },
       { href: '/admin/catalog', label: 'شهرها و دسته‌بندی‌ها', icon: FolderTree },
       { href: '/admin/inquiries', label: 'استعلام‌ها', icon: ShieldCheck },
+      { href: '/admin/inquiry-logs', label: 'لاگ استعلام‌ها', icon: ScrollText },
       { href: '/admin/logs', label: 'لاگ‌ها', icon: ScrollText },
       { href: '/admin/backup', label: 'بکاپ', icon: Database },
     ],
