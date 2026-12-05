@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { BoostType, Payment, PaymentPurpose, PlanInterval } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { AccountService } from '../account/account.service';
 import { BillingService } from '../billing/billing.service';
 import { BoostService } from '../boosts/boost.service';
 import { InvoicesService } from '../invoices/invoices.service';
@@ -59,6 +60,8 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => VerificationService))
     private readonly verifications: VerificationService,
+    @Inject(forwardRef(() => AccountService))
+    private readonly account: AccountService,
     config: ConfigService,
   ) {
     this.webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:3000').replace(/\/+$/, '');
@@ -169,6 +172,23 @@ export class PaymentsService {
       purpose: 'VERIFICATION',
       amountToman: input.amountToman,
       verificationRequestId: input.requestId,
+      returnPath: input.returnPath,
+      description: input.description,
+    });
+  }
+
+  async checkoutAssetInquiry(input: {
+    userId: string;
+    inquiryId: string;
+    amountToman: number;
+    returnPath: string;
+    description: string;
+  }): Promise<CheckoutResult> {
+    return this.startPayment({
+      userId: input.userId,
+      purpose: 'ASSET_INQUIRY',
+      amountToman: input.amountToman,
+      assetInquiryId: input.inquiryId,
       returnPath: input.returnPath,
       description: input.description,
     });
@@ -331,6 +351,7 @@ export class PaymentsService {
     boostType?: BoostType;
     boostDays?: number;
     verificationRequestId?: string;
+    assetInquiryId?: string;
   }): Promise<CheckoutResult> {
     if (!this.fakeMode && !this.payping.configured) {
       throw new BadGatewayException({
@@ -361,6 +382,7 @@ export class PaymentsService {
         boostType: input.boostType ?? null,
         boostDays: input.boostDays ?? null,
         verificationRequestId: input.verificationRequestId ?? null,
+        assetInquiryId: input.assetInquiryId ?? null,
       },
     });
 
@@ -502,6 +524,29 @@ export class PaymentsService {
           });
           break;
         }
+        case 'ASSET_INQUIRY': {
+          if (!payment.assetInquiryId) {
+            throw new BadRequestException({
+              code: 'PAYMENT_INCOMPLETE',
+              message: 'اطلاعات سفارش پرداخت کامل نیست.',
+            });
+          }
+          const inquiry = await tx.assetInquiry.findFirst({
+            where: { id: payment.assetInquiryId, userId: payment.userId },
+            select: { id: true },
+          });
+          if (!inquiry) {
+            throw new NotFoundException({
+              code: 'INQUIRY_NOT_FOUND',
+              message: 'درخواست استعلام پیدا نشد.',
+            });
+          }
+          await tx.assetInquiry.update({
+            where: { id: inquiry.id },
+            data: { status: 'PAID' },
+          });
+          break;
+        }
       }
 
       const invoice = await this.invoices.issueForPaymentTx(tx, payment.id);
@@ -519,6 +564,16 @@ export class PaymentsService {
       } catch (error) {
         this.logger.error(
           `Verification processing failed for ${payment.verificationRequestId}`,
+          error as Error,
+        );
+      }
+    }
+    if (payment.purpose === 'ASSET_INQUIRY' && payment.assetInquiryId) {
+      try {
+        await this.account.processInquiry(payment.assetInquiryId);
+      } catch (error) {
+        this.logger.error(
+          `Asset inquiry processing failed for ${payment.assetInquiryId}`,
           error as Error,
         );
       }
@@ -665,5 +720,7 @@ function purposeLabel(purpose: PaymentPurpose): string {
       return 'افزایش بازدید';
     case 'VERIFICATION':
       return 'احراز هویت';
+    case 'ASSET_INQUIRY':
+      return 'استعلام شماره/کارت';
   }
 }

@@ -74,6 +74,7 @@ function createService(overrides: Record<string, string | undefined> = {}) {
     invoices as never,
     { notify: vi.fn(), notifyAdmins: vi.fn() } as never,
     { processRequest: vi.fn() } as never,
+    { processInquiry: vi.fn() } as never,
     config as never,
   );
   return { service, prisma, payping, billing };

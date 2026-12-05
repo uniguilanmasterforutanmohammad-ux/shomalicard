@@ -6,8 +6,6 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
-import { randomToken } from '../common/utils/crypto.util';
-import { slugify, withSlugSuffix } from '../common/utils/slug';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -121,6 +119,12 @@ export class BusinessesService {
 
   async create(userId: string, dto: CreateBusinessDto): Promise<OwnedBusinessDetail> {
     await this.assertBusinessQuota(userId);
+    if (!dto.citySlug || !dto.categorySlug) {
+      throw new BadRequestException({
+        code: 'LOCATION_REQUIRED',
+        message: 'انتخاب شهر و دسته‌بندی الزامی است.',
+      });
+    }
     if (dto.card?.socialLinks !== undefined) {
       const types = linkTypesOf(dto.card.socialLinks);
       await this.entitlements.assertLinkTypesAllowedForNewBusiness(types);
@@ -133,7 +137,11 @@ export class BusinessesService {
       this.resolveCity(dto.citySlug),
       this.resolveCategory(dto.categorySlug),
     ]);
-    const slug = await this.uniqueSlug(dto.slug?.trim() || dto.name);
+    const slug = await this.uniqueNumericSlug();
+    const cardInput = {
+      ...(dto.card ?? {}),
+      headline: dto.card?.headline?.trim() || dto.name.trim(),
+    };
 
     const business = await this.prisma.business.create({
       data: {
@@ -144,7 +152,7 @@ export class BusinessesService {
         description: dto.description ?? null,
         cityId: cityId ?? null,
         categoryId: categoryId ?? null,
-        card: { create: this.cardData(dto.card) },
+        card: { create: this.cardData(cardInput) },
         bioLink: { create: this.bioLinkData(dto.bioLink) },
         profile: { create: this.profileData(dto.profile) },
       },
@@ -167,9 +175,6 @@ export class BusinessesService {
     if (dto.name !== undefined) data.name = dto.name.trim();
     if (dto.tagline !== undefined) data.tagline = dto.tagline;
     if (dto.description !== undefined) data.description = dto.description;
-    if (dto.slug !== undefined) {
-      data.slug = await this.uniqueSlug(dto.slug?.trim() || dto.name || existing.name, id);
-    }
     if (dto.citySlug !== undefined) {
       const cityId = await this.resolveCity(dto.citySlug);
       data.city = cityId ? { connect: { id: cityId } } : { disconnect: true };
@@ -452,22 +457,20 @@ export class BusinessesService {
     return category.id;
   }
 
-  private async uniqueSlug(preferred: string, excludeId?: string): Promise<string> {
-    const base = slugify(preferred) || 'business';
-    let candidate = base;
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+  /** Business URLs are a short, unique 5-digit number chosen by the server. */
+  private async uniqueNumericSlug(): Promise<string> {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const candidate = String(10000 + Math.floor(Math.random() * 90000));
       const existing = await this.prisma.business.findUnique({
         where: { slug: candidate },
         select: { id: true },
       });
-      if (!existing || existing.id === excludeId) return candidate;
-      candidate = withSlugSuffix(base, randomToken(3).toLowerCase());
+      if (!existing) return candidate;
     }
 
     throw new BadRequestException({
       code: 'SLUG_UNAVAILABLE',
-      message: 'امکان ساخت نشانی یکتا وجود نداشت. نام یا نشانی دیگری انتخاب کنید.',
+      message: 'امکان ساخت نشانی یکتا وجود نداشت. دوباره تلاش کنید.',
     });
   }
 
@@ -508,9 +511,10 @@ export class BusinessesService {
     return {
       ...(input?.headline !== undefined ? { headline: input.headline } : {}),
       ...(input?.about !== undefined ? { about: input.about } : {}),
-      ...(input?.galleryEnabled !== undefined ? { galleryEnabled: input.galleryEnabled } : {}),
-      ...(input?.reviewsEnabled !== undefined ? { reviewsEnabled: input.reviewsEnabled } : {}),
-      ...(input?.ratingEnabled !== undefined ? { ratingEnabled: input.ratingEnabled } : {}),
+      // Gallery, reviews and rating are always visible now.
+      galleryEnabled: true,
+      reviewsEnabled: true,
+      ratingEnabled: true,
     };
   }
 

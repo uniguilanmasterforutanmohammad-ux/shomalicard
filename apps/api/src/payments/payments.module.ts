@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { AccountModule } from '../account/account.module';
 import { BillingModule } from '../billing/billing.module';
 import { BoostsModule } from '../boosts/boosts.module';
 import { InquiriesModule } from '../inquiries/inquiries.module';
@@ -16,6 +17,7 @@ import { PaymentsService } from './payments.service';
     NotificationsModule,
     PayPingModule,
     forwardRef(() => InquiriesModule),
+    forwardRef(() => AccountModule),
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService],

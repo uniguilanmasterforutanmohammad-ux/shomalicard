@@ -62,6 +62,9 @@ import type {
   VerificationType,
   InquiryResultItem,
   InquiryProfile,
+  AccountAssets,
+  AccountAssetPrices,
+  AssetInquiryRecord,
   AdminInquiryService,
   AdminInquiryResult,
   AdminVerificationConfig,
@@ -783,6 +786,27 @@ export const api = {
   },
   myInquiryProfile() {
     return request<InquiryProfile | null>('/verifications/profile');
+  },
+  accountAssets() {
+    return request<AccountAssets>('/account/assets');
+  },
+  accountAssetPrices() {
+    return request<AccountAssetPrices>('/account/assets/prices');
+  },
+  addAccountPhone(phone: string) {
+    return request<CheckoutResult>('/account/assets/phone', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  },
+  addAccountBankCard(cardNumber: string) {
+    return request<CheckoutResult>('/account/assets/bank-card', {
+      method: 'POST',
+      body: JSON.stringify({ cardNumber }),
+    });
+  },
+  assetInquiry(id: string) {
+    return request<AssetInquiryRecord>(`/account/assets/inquiries/${id}`);
   },
   startVerification(type: VerificationType) {
     return request<VerificationRequest>('/verifications/start', {

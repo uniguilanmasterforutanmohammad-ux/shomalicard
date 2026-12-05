@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AccountModule } from './account/account.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { BackupModule } from './backup/backup.module';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module';
     EntitlementsModule,
     InvoicesModule,
     InquiriesModule,
+    AccountModule,
     InteractionsModule,
     NotificationsModule,
     AuthModule,

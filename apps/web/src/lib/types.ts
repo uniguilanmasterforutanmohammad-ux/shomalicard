@@ -211,8 +211,8 @@ export interface BusinessInput {
   slug?: string | null;
   tagline?: string | null;
   description?: string | null;
-  citySlug?: string | null;
-  categorySlug?: string | null;
+  citySlug: string;
+  categorySlug: string;
   card?: {
     headline?: string | null;
     about?: string | null;
@@ -312,7 +312,8 @@ export type PlanInterval = 'MONTHLY' | 'QUARTERLY' | 'SEMIANNUAL' | 'YEARLY' | '
 
 export type BoostType = 'LADDER' | 'TOP_POSITION';
 
-export type PaymentPurpose = 'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST' | 'VERIFICATION';
+export type PaymentPurpose =
+  'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST' | 'VERIFICATION' | 'ASSET_INQUIRY';
 
 export type FeatureKey =
   | 'BUSINESS'
@@ -405,7 +406,7 @@ export interface BillingOverview {
 }
 
 export type CheckoutResult =
-  | { applied: true; overview?: BillingOverview; boost?: unknown }
+  | { applied: true; overview?: BillingOverview; boost?: unknown; inquiryId?: string }
   | {
       applied: false;
       paymentId: string;
@@ -1222,6 +1223,51 @@ export interface InquiryProfile {
   sourceTitle: string;
   sourceCode: string;
   updatedAt: string;
+}
+
+export interface UserPhoneRecord {
+  id: string;
+  phone: string;
+  label: string | null;
+  verifiedAt: string;
+  createdAt: string;
+}
+
+export interface UserBankCardRecord {
+  id: string;
+  cardNumber: string;
+  bankName: string | null;
+  holderName: string | null;
+  sheba: string | null;
+  verifiedAt: string;
+  createdAt: string;
+}
+
+export interface AccountAssets {
+  phones: UserPhoneRecord[];
+  bankCards: UserBankCardRecord[];
+  identity: InquiryProfile | null;
+}
+
+export type AssetInquiryKind = 'PHONE' | 'BANK_CARD';
+export type AssetInquiryStatus =
+  'AWAITING_PAYMENT' | 'PAID' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+export interface AssetInquiryRecord {
+  id: string;
+  kind: AssetInquiryKind;
+  status: AssetInquiryStatus;
+  phone: string | null;
+  cardNumber: string | null;
+  priceToman: number;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccountAssetPrices {
+  phone: number | null;
+  bankCard: number | null;
 }
 
 export interface AdminInquiryResult {

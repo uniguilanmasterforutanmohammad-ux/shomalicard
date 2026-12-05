@@ -32,17 +32,15 @@ export class CreateBusinessDto {
   @MaxLength(3000)
   description?: string | null;
 
-  @ApiPropertyOptional({ example: 'sari' })
-  @IsOptional()
+  @ApiProperty({ example: 'sari' })
   @IsString()
   @MaxLength(80)
-  citySlug?: string | null;
+  citySlug!: string;
 
-  @ApiPropertyOptional({ example: 'restaurant' })
-  @IsOptional()
+  @ApiProperty({ example: 'restaurant' })
   @IsString()
   @MaxLength(80)
-  categorySlug?: string | null;
+  categorySlug!: string;
 
   @ApiPropertyOptional({ type: BusinessCardInputDto })
   @IsOptional()

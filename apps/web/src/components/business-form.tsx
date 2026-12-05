@@ -3,37 +3,34 @@
 import { type FormEvent, useState } from 'react';
 import { ApiError } from '@/lib/api';
 import { linkTypeMeta } from '@/lib/link-types';
-import type { BusinessDetail, BusinessInput, DirectoryFilters, SocialLink } from '@/lib/types';
+import { useSession } from '@/lib/use-session';
+import { cn } from '@/lib/utils';
+import type {
+  BusinessDetail,
+  BusinessInput,
+  DirectoryFilters,
+  SocialLink,
+  UserBankCardRecord,
+} from '@/lib/types';
 import { SocialLinkPicker } from './social-link-picker';
-import { BANK_CARD_STYLES } from './ui/card-to-card';
-import { Alert } from './ui/alert';
+import { BankCardAssets, PhoneAssets } from './account-assets';
 
 interface FormState {
   name: string;
-  slug: string;
   tagline: string;
   description: string;
   citySlug: string;
   categorySlug: string;
   headline: string;
-  about: string;
-  phone: string;
   whatsapp: string;
   website: string;
   email: string;
   address: string;
-  bankName: string;
-  bankCardNumber: string;
-  bankCardHolder: string;
-  bankSheba: string;
   bioTitle: string;
   bio: string;
   links: SocialLink[];
   profileHeadline: string;
   profileAbout: string;
-  galleryEnabled: boolean;
-  reviewsEnabled: boolean;
-  ratingEnabled: boolean;
 }
 
 interface Props {
@@ -50,30 +47,20 @@ const emptyLink = (): SocialLink => ({ label: '', url: '' });
 function toFormState(initial?: BusinessDetail | null): FormState {
   return {
     name: initial?.name ?? '',
-    slug: initial?.slug ?? '',
     tagline: initial?.tagline ?? '',
     description: initial?.description ?? '',
     citySlug: initial?.city?.slug ?? '',
     categorySlug: initial?.category?.slug ?? '',
-    headline: initial?.card?.headline ?? '',
-    about: initial?.card?.about ?? '',
-    phone: initial?.card?.phone ?? '',
+    headline: initial?.card?.headline ?? initial?.name ?? '',
     whatsapp: initial?.card?.whatsapp ?? '',
     website: initial?.card?.website ?? '',
     email: initial?.card?.email ?? '',
     address: initial?.card?.address ?? '',
-    bankName: initial?.card?.bankName ?? '',
-    bankCardNumber: initial?.card?.bankCardNumber ?? '',
-    bankCardHolder: initial?.card?.bankCardHolder ?? '',
-    bankSheba: initial?.card?.bankSheba ?? '',
-    bioTitle: initial?.bioLink?.title ?? '',
+    bioTitle: initial?.bioLink?.title ?? initial?.name ?? '',
     bio: initial?.bioLink?.bio ?? '',
     links: initial?.bioLink?.links ?? [],
     profileHeadline: initial?.profile?.headline ?? '',
     profileAbout: initial?.profile?.about ?? '',
-    galleryEnabled: initial?.profile?.galleryEnabled ?? true,
-    reviewsEnabled: initial?.profile?.reviewsEnabled ?? true,
-    ratingEnabled: initial?.profile?.ratingEnabled ?? true,
   };
 }
 
@@ -100,12 +87,65 @@ export function BusinessForm({
   onSubmit,
   allowedLinkTypes = null,
 }: Props) {
+  const session = useSession();
+  const userPhone = session.status === 'ready' ? session.user.phone : null;
+  const initialCard = initial?.card?.bankCardNumber
+    ? {
+        cardNumber: initial.card.bankCardNumber,
+        bankName: initial.card.bankName,
+        holderName: initial.card.bankCardHolder,
+        sheba: initial.card.bankSheba,
+      }
+    : null;
   const [form, setForm] = useState<FormState>(() => toFormState(initial));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [cardToCardEnabled, setCardToCardEnabled] = useState(Boolean(initialCard));
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(
+    initialCard ? 'current' : null,
+  );
+  const [selectedCard, setSelectedCard] = useState<typeof initialCard>(initialCard);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function setName(value: string) {
+    setForm((current) => ({
+      ...current,
+      name: value,
+      headline:
+        current.headline.trim() === '' || current.headline === current.name
+          ? value
+          : current.headline,
+      bioTitle:
+        current.bioTitle.trim() === '' || current.bioTitle === current.name
+          ? value
+          : current.bioTitle,
+    }));
+  }
+
+  function selectCard(card: UserBankCardRecord | null) {
+    if (card) {
+      setSelectedCardId(card.id);
+      setSelectedCard({
+        cardNumber: card.cardNumber,
+        bankName: card.bankName,
+        holderName: card.holderName,
+        sheba: card.sheba,
+      });
+    } else {
+      setSelectedCardId('current');
+      setSelectedCard(initialCard);
+    }
+  }
+
+  function toggleCardToCard(value: boolean) {
+    setCardToCardEnabled(value);
+    if (!value) {
+      setSelectedCardId(null);
+      setSelectedCard(null);
+    }
   }
 
   function updateLink(index: number, field: keyof SocialLink, value: string) {
@@ -133,29 +173,29 @@ export function BusinessForm({
     setError(null);
     setSubmitting(true);
 
+    const name = form.name.trim();
     const input: BusinessInput = {
-      name: form.name.trim(),
-      ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
+      name,
       tagline: nullable(form.tagline),
       description: nullable(form.description),
-      citySlug: form.citySlug || null,
-      categorySlug: form.categorySlug || null,
+      citySlug: form.citySlug,
+      categorySlug: form.categorySlug,
       card: {
-        headline: nullable(form.headline),
-        about: nullable(form.about),
-        phone: nullable(form.phone),
+        headline: nullable(form.headline) ?? name,
+        about: null,
+        phone: userPhone ?? null,
         whatsapp: nullable(form.whatsapp),
         website: nullable(form.website),
         email: nullable(form.email),
         address: nullable(form.address),
-        bankName: nullable(form.bankName),
-        bankCardNumber: nullable(form.bankCardNumber),
-        bankCardHolder: nullable(form.bankCardHolder),
-        bankSheba: nullable(form.bankSheba),
+        bankName: cardToCardEnabled ? (selectedCard?.bankName ?? null) : null,
+        bankCardNumber: cardToCardEnabled ? (selectedCard?.cardNumber ?? null) : null,
+        bankCardHolder: cardToCardEnabled ? (selectedCard?.holderName ?? null) : null,
+        bankSheba: cardToCardEnabled ? (selectedCard?.sheba ?? null) : null,
         isActive: true,
       },
       bioLink: {
-        title: nullable(form.bioTitle),
+        title: nullable(form.bioTitle) ?? name,
         bio: nullable(form.bio),
         links: cleanLinks(form.links),
         isActive: true,
@@ -163,9 +203,9 @@ export function BusinessForm({
       profile: {
         headline: nullable(form.profileHeadline),
         about: nullable(form.profileAbout),
-        galleryEnabled: form.galleryEnabled,
-        reviewsEnabled: form.reviewsEnabled,
-        ratingEnabled: form.ratingEnabled,
+        galleryEnabled: true,
+        reviewsEnabled: true,
+        ratingEnabled: true,
       },
     };
 
@@ -193,27 +233,19 @@ export function BusinessForm({
               minLength={2}
               maxLength={120}
               value={form.name}
-              onChange={(event) => set('name', event.target.value)}
+              onChange={(event) => setName(event.target.value)}
               className={inputClass}
               placeholder="کافه شمالی"
             />
           </Field>
-          <Field label="نشانی صفحه (slug)" hint="خالی بگذارید تا از نام ساخته شود">
-            <input
-              dir="ltr"
-              value={form.slug}
-              onChange={(event) => set('slug', event.target.value)}
-              className={inputClass}
-              placeholder="cafe-shomali"
-            />
-          </Field>
-          <Field label="شهر">
+          <Field label="شهر" required>
             <select
+              required
               value={form.citySlug}
               onChange={(event) => set('citySlug', event.target.value)}
               className={inputClass}
             >
-              <option value="">بدون شهر</option>
+              <option value="">انتخاب شهر</option>
               {filters?.cities.map((city) => (
                 <option key={city.slug} value={city.slug}>
                   {city.name}
@@ -221,13 +253,14 @@ export function BusinessForm({
               ))}
             </select>
           </Field>
-          <Field label="دسته‌بندی">
+          <Field label="دسته‌بندی" required>
             <select
+              required
               value={form.categorySlug}
               onChange={(event) => set('categorySlug', event.target.value)}
               className={inputClass}
             >
-              <option value="">بدون دسته‌بندی</option>
+              <option value="">انتخاب دسته‌بندی</option>
               {filters?.categories.map((category) => (
                 <option key={category.slug} value={category.slug}>
                   {category.name}
@@ -269,14 +302,13 @@ export function BusinessForm({
               placeholder="کافه تخصصی قهوه"
             />
           </Field>
-          <Field label="تلفن">
+          <Field label="تلفن" hint="همان شماره ورود شما">
             <input
               dir="ltr"
-              maxLength={30}
-              value={form.phone}
-              onChange={(event) => set('phone', event.target.value)}
-              className={inputClass}
-              placeholder="09123456789"
+              readOnly
+              value={userPhone ?? ''}
+              className={cn(inputClass, 'cursor-not-allowed bg-secondary')}
+              placeholder="شماره ورود شما"
             />
           </Field>
           <Field label="واتساپ">
@@ -320,68 +352,7 @@ export function BusinessForm({
             placeholder="ساری، خیابان…"
           />
         </Field>
-        <Field label="درباره کارت">
-          <textarea
-            rows={3}
-            maxLength={2000}
-            value={form.about}
-            onChange={(event) => set('about', event.target.value)}
-            className={inputClass}
-          />
-        </Field>
-      </section>
-
-      <section className="card-surface space-y-4 p-5">
-        <SectionTitle title="کارت به کارت" note="شماره کارت برای پرداخت به کسب‌وکار" />
-        <Alert variant="info" title="اطلاعات پرداخت">
-          این اطلاعات در صفحه عمومی کسب‌وکار به‌صورت کارت بانکی نمایش داده می‌شود.
-        </Alert>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="نام بانک">
-            <select
-              value={form.bankName}
-              onChange={(event) => set('bankName', event.target.value)}
-              className={inputClass}
-            >
-              <option value="">انتخاب بانک</option>
-              {Object.keys(BANK_CARD_STYLES).map((bank) => (
-                <option key={bank} value={bank}>
-                  {bank}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="شماره کارت">
-            <input
-              dir="ltr"
-              inputMode="numeric"
-              maxLength={30}
-              value={form.bankCardNumber}
-              onChange={(event) => set('bankCardNumber', event.target.value)}
-              className={inputClass}
-              placeholder="6104 3312 3456 7890"
-            />
-          </Field>
-          <Field label="نام صاحب کارت">
-            <input
-              maxLength={120}
-              value={form.bankCardHolder}
-              onChange={(event) => set('bankCardHolder', event.target.value)}
-              className={inputClass}
-              placeholder="علی رضایی"
-            />
-          </Field>
-          <Field label="شبا" hint="اختیاری">
-            <input
-              dir="ltr"
-              maxLength={40}
-              value={form.bankSheba}
-              onChange={(event) => set('bankSheba', event.target.value)}
-              className={inputClass}
-              placeholder="IR..."
-            />
-          </Field>
-        </div>
+        <PhoneAssets primaryPhone={userPhone} newTab />
       </section>
 
       <section className="card-surface space-y-4 p-5">
@@ -412,6 +383,15 @@ export function BusinessForm({
           onAdd={addLink}
           onRemove={removeLink}
         />
+        <BankCardAssets
+          selectable
+          selectedId={selectedCardId}
+          onSelect={selectCard}
+          currentCard={initialCard}
+          enabled={cardToCardEnabled}
+          onEnabledChange={toggleCardToCard}
+          newTab
+        />
       </section>
 
       <section className="card-surface space-y-4 p-5">
@@ -435,23 +415,6 @@ export function BusinessForm({
             className={inputClass}
           />
         </Field>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <Toggle
-            label="نمایش گالری"
-            checked={form.galleryEnabled}
-            onChange={(value) => set('galleryEnabled', value)}
-          />
-          <Toggle
-            label="نمایش نظرات"
-            checked={form.reviewsEnabled}
-            onChange={(value) => set('reviewsEnabled', value)}
-          />
-          <Toggle
-            label="نمایش امتیاز"
-            checked={form.ratingEnabled}
-            onChange={(value) => set('ratingEnabled', value)}
-          />
-        </div>
       </section>
 
       {error ? (
@@ -463,7 +426,9 @@ export function BusinessForm({
       <div className="flex justify-end">
         <button
           type="submit"
-          disabled={submitting || form.name.trim().length < 2}
+          disabled={
+            submitting || form.name.trim().length < 2 || !form.citySlug || !form.categorySlug
+          }
           className="focus-ring rounded-full bg-primary px-6 py-3 text-sm font-bold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? 'در حال ذخیره…' : submitLabel}
@@ -506,28 +471,6 @@ function Field({
         {hint ? <span className="text-xs font-normal text-muted-foreground">{hint}</span> : null}
       </span>
       {children}
-    </label>
-  );
-}
-
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control bg-secondary px-3 py-3 text-sm">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="size-4 accent-brand"
-      />
-      {label}
     </label>
   );
 }

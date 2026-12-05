@@ -20,6 +20,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { buttonClasses } from '@/components/ui/button';
+import { BankCardAssets, PhoneAssets } from '@/components/account-assets';
 import type { InquiryProfile, InquiryResultItem } from '@/lib/types';
 
 const PROVIDER_LABELS = {
@@ -109,6 +110,18 @@ export default function ProfilePage() {
             فاکتورها
           </Link>
         </div>
+      </Card>
+
+      <Card className="space-y-4 p-5">
+        <div>
+          <h2 className="font-bold">شماره‌ها و کارت‌های تأییدشده</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            شماره‌های موبایل و کارت‌های بانکی که با استعلام تأیید شده‌اند در این بخش نگهداری
+            می‌شوند.
+          </p>
+        </div>
+        <PhoneAssets primaryPhone={user?.phone ?? null} />
+        <BankCardAssets />
       </Card>
 
       <Card className="space-y-4 p-5">

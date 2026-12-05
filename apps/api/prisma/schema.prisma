@@ -68,6 +68,20 @@ enum PaymentPurpose {
   PLAN_RENEW
   BOOST
   VERIFICATION
+  ASSET_INQUIRY
+}
+
+enum AssetInquiryKind {
+  PHONE
+  BANK_CARD
+}
+
+enum AssetInquiryStatus {
+  AWAITING_PAYMENT
+  PAID
+  PROCESSING
+  COMPLETED
+  FAILED
 }
 
 enum PaymentStatus {
@@ -190,6 +204,9 @@ model User {
   inquiryResults       InquiryResult[]
   businessLikes        BusinessLike[]
   businessSaves        BusinessSave[]
+  phones               UserPhone[]
+  bankCards            UserBankCard[]
+  assetInquiries       AssetInquiry[]
 
   @@index([createdAt])
 }
@@ -435,6 +452,7 @@ model Payment {
   boostType       BoostType?
   boostDays       Int?
   verificationRequestId String?  @db.Uuid
+  assetInquiryId  String?        @unique @db.Uuid
   failureReason   String?
   paidAt          DateTime?
   createdAt       DateTime       @default(now())
@@ -444,6 +462,7 @@ model Payment {
   plan    Plan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
   invoice Invoice?
   verificationRequest VerificationRequest? @relation(fields: [verificationRequestId], references: [id], onDelete: SetNull)
+  assetInquiry AssetInquiry? @relation(fields: [assetInquiryId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
   @@index([purpose, status])
@@ -822,6 +841,61 @@ model InquiryResult {
 
   @@index([userId, createdAt])
   @@index([requestStepId])
+}
+
+/// A mobile number verified through a Shahkar inquiry and stored on the profile.
+model UserPhone {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  phone      String
+  label      String?
+  verifiedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, phone])
+  @@index([userId])
+}
+
+/// A bank card verified through Zohal (card inquiry + card-to-IBAN) and stored on the profile.
+model UserBankCard {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  cardNumber String
+  bankName   String?
+  holderName String?
+  sheba      String?
+  verifiedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardNumber])
+  @@index([userId])
+}
+
+/// A paid, standalone inquiry (phone ownership or bank card) that adds an
+/// asset to the user's profile after the provider confirms it.
+model AssetInquiry {
+  id         String             @id @default(uuid()) @db.Uuid
+  userId     String             @db.Uuid
+  kind       AssetInquiryKind
+  status     AssetInquiryStatus @default(AWAITING_PAYMENT)
+  phone      String?
+  cardNumber String?
+  priceToman Int                @default(0)
+  input      Json?
+  result     Json?
+  error      String?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment Payment?
+
+  @@index([userId, createdAt])
+  @@index([status])
 }
 
 /// Persistent audit trail for every HTTP action performed against the site.

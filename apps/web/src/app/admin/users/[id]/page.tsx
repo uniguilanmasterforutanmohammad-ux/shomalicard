@@ -35,6 +35,7 @@ const PURPOSE_LABELS = {
   PLAN_RENEW: 'تمدید اشتراک',
   BOOST: 'افزایش بازدید',
   VERIFICATION: 'احراز هویت',
+  ASSET_INQUIRY: 'استعلام شماره/کارت',
 } as const;
 
 const PAYMENT_STATUS_LABELS = {
