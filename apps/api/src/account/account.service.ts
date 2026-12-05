@@ -69,6 +69,11 @@ export class AccountService {
     if (!inquiry) {
       throw new NotFoundException({ code: 'INQUIRY_NOT_FOUND', message: 'استعلام پیدا نشد.' });
     }
+    // Self-heal: if the post-payment hook did not run (or a worker died), the
+    // polling client kicks the inquiry off here so it never stays stuck.
+    if (inquiry.status === 'PAID' || inquiry.status === 'PROCESSING') {
+      void this.processInquiry(id);
+    }
     return this.presentInquiry(inquiry);
   }
 
@@ -186,12 +191,15 @@ export class AccountService {
   async processInquiry(id: string): Promise<void> {
     const inquiry = await this.prisma.assetInquiry.findUnique({ where: { id } });
     if (!inquiry) return;
-    if (inquiry.status === 'COMPLETED' || inquiry.status === 'PROCESSING') return;
-
-    await this.prisma.assetInquiry.update({
-      where: { id },
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+    const claimed = await this.prisma.assetInquiry.updateMany({
+      where: {
+        id,
+        OR: [{ status: 'PAID' }, { status: 'PROCESSING', updatedAt: { lt: staleBefore } }],
+      },
       data: { status: 'PROCESSING', error: null },
     });
+    if (claimed.count === 0) return;
 
     try {
       if (inquiry.kind === 'PHONE') {
