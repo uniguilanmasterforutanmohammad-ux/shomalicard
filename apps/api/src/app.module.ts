@@ -19,6 +19,7 @@ import { EntitlementsModule } from './entitlements/entitlements.module';
 import { HealthModule } from './health/health.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { InquiriesModule } from './inquiries/inquiries.module';
+import { InteractionsModule } from './interactions/interactions.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PayPingModule } from './payping/payping.module';
@@ -43,6 +44,7 @@ import { UsersModule } from './users/users.module';
     EntitlementsModule,
     InvoicesModule,
     InquiriesModule,
+    InteractionsModule,
     NotificationsModule,
     AuthModule,
     AdminModule,

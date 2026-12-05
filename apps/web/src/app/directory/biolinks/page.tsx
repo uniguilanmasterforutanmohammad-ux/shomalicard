@@ -88,6 +88,8 @@ export default async function BiolinksPage({
     website: null,
     rating: item.rating,
     reviewCount: item.reviewCount,
+    likeCount: item.likeCount,
+    saveCount: item.saveCount,
     boost: item.boost,
   }));
 

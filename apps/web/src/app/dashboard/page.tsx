@@ -2,21 +2,25 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
   Building2,
+  CreditCard,
+  LayoutGrid,
+  Link2,
   LogOut,
   Plus,
   ReceiptText,
   Rocket,
   ShieldCheck,
+  Store,
   TicketCheck,
+  UserRound,
 } from 'lucide-react';
 import { api, ApiError, setAccessToken } from '@/lib/api';
 import { clearSession, useSession } from '@/lib/use-session';
-import { SubscriptionPanel } from '@/components/subscription-panel';
 import { AnalyticsPanel } from '@/components/analytics-panel';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -173,7 +177,63 @@ export default function DashboardPage() {
         </div>
       </Card>
 
-      <SubscriptionPanel onChanged={refreshBusinesses} />
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <LayoutGrid className="size-5 text-brand" aria-hidden />
+          <h2 className="text-lg font-bold">دسترسی سریع</h2>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <QuickLink
+            href="/dashboard/businesses/new"
+            icon={Plus}
+            title="کسب‌وکار جدید"
+            description="ساخت کارت ویزیت و بیولینک"
+          />
+          <QuickLink
+            href="/directory/business-cards"
+            icon={Store}
+            title="کارت ویزیت‌ها"
+            description="مرور و لایک کسب‌وکارها"
+          />
+          <QuickLink
+            href="/directory/biolinks"
+            icon={Link2}
+            title="بیولینک‌ها"
+            description="کشف صفحه‌های سبک کسب‌وکارها"
+          />
+          <QuickLink
+            href="/dashboard/subscription"
+            icon={CreditCard}
+            title="طرح و اشتراک"
+            description="ارتقا و تمدید اشتراک"
+          />
+          <QuickLink
+            href="/dashboard/invoices"
+            icon={ReceiptText}
+            title="فاکتورها"
+            description="پرداخت‌ها و صورتحساب‌ها"
+          />
+          <QuickLink
+            href="/dashboard/verifications"
+            icon={ShieldCheck}
+            title="احراز هویت"
+            description="نشان تیک سفید و آبی"
+          />
+          <QuickLink
+            href="/dashboard/profile"
+            icon={UserRound}
+            title="پروفایل"
+            description="اطلاعات هویتی و استعلام‌ها"
+          />
+          <QuickLink
+            href="/support"
+            icon={TicketCheck}
+            title="پشتیبانی"
+            description="ثبت تیکت و گفتگو"
+          />
+        </div>
+      </section>
+
       <AnalyticsPanel />
 
       <section className="space-y-3">
@@ -315,4 +375,31 @@ function statusClass(status: BusinessStatus): string {
     return 'bg-destructive/10 text-destructive';
   }
   return 'bg-secondary text-muted-foreground';
+}
+
+function QuickLink({
+  href,
+  icon: Icon,
+  title,
+  description,
+}: {
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="focus-ring group flex items-start gap-3 rounded-surface border-line border-border bg-card p-4 shadow-surface transition-colors hover:border-brand/40 hover:bg-accent/40"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-control bg-brand/10 text-brand transition-colors group-hover:bg-brand/15">
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0 space-y-1">
+        <span className="block font-bold">{title}</span>
+        <span className="block text-xs leading-5 text-muted-foreground">{description}</span>
+      </span>
+    </Link>
+  );
 }

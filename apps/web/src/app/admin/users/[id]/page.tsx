@@ -84,6 +84,7 @@ const USAGE_LABELS: Record<string, string> = {
   CARD_VIEW: 'بازدید کارت ویزیت',
   BIOLINK_VIEW: 'بازدید بیولینک',
   PROFILE_VIEW: 'بازدید صفحه کسب‌وکار',
+  CONTACT_CLICK: 'کلیک روی راه‌های تماس',
   REVIEW: 'ثبت نظر',
   PHOTO_UPLOAD: 'بارگذاری تصویر',
   SMS_OTP: 'کد پیامکی',

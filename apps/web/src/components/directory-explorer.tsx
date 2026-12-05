@@ -2,13 +2,26 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUp, Globe, MapPin, Phone, Star, Trophy } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowLeft,
+  ArrowUp,
+  Bookmark,
+  Globe,
+  Heart,
+  MapPin,
+  Phone,
+  Star,
+  Trophy,
+} from 'lucide-react';
+import { api, ApiError } from '@/lib/api';
+import { useSession } from '@/lib/use-session';
 import { Badge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { cn, faDecimal, faNumber } from '@/lib/utils';
-import type { DirectoryEntry } from '@/lib/types';
+import type { DirectoryEntry, InteractionStatus } from '@/lib/types';
 
 interface Props {
   entries: DirectoryEntry[];
@@ -48,9 +61,22 @@ function DirectoryActions({ entry }: { entry: DirectoryEntry }) {
 }
 
 export function DirectoryExplorer({ entries, variant }: Props) {
+  const router = useRouter();
+  const session = useSession();
   const [selectedId, setSelectedId] = useState<string | null>(entries[0]?.id ?? null);
   const [active, setActive] = useState<DirectoryEntry | null>(null);
   const [isDesktop, setIsDesktop] = useState(false);
+  const [interactions, setInteractions] = useState<Record<string, InteractionStatus>>({});
+  const [counts, setCounts] = useState<Record<string, { likeCount: number; saveCount: number }>>(
+    () =>
+      Object.fromEntries(
+        entries.map((entry) => [
+          entry.id,
+          { likeCount: entry.likeCount, saveCount: entry.saveCount },
+        ]),
+      ),
+  );
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia(DESKTOP_QUERY);
@@ -63,6 +89,20 @@ export function DirectoryExplorer({ entries, variant }: Props) {
     return () => media.removeEventListener('change', sync);
   }, []);
 
+  useEffect(() => {
+    if (session.status !== 'ready' || entries.length === 0) return;
+    let cancelled = false;
+    api
+      .myInteractions(entries.map((entry) => entry.id))
+      .then((result) => {
+        if (!cancelled) setInteractions(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [session.status, entries]);
+
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries[0] ?? null;
 
   const handleSelect = (entry: DirectoryEntry) => {
@@ -72,6 +112,56 @@ export function DirectoryExplorer({ entries, variant }: Props) {
       setActive(entry);
     }
   };
+
+  async function toggle(kind: 'like' | 'save', entry: DirectoryEntry) {
+    if (session.status !== 'ready') {
+      router.push('/auth');
+      return;
+    }
+    const key = `${entry.id}:${kind}`;
+    setBusy(key);
+    try {
+      if (kind === 'like') {
+        const result = await api.toggleLike(entry.id);
+        setInteractions((prev) => ({
+          ...prev,
+          [entry.id]: { liked: result.liked, saved: prev[entry.id]?.saved ?? false },
+        }));
+        setCounts((prev) => ({
+          ...prev,
+          [entry.id]: {
+            likeCount: result.likeCount,
+            saveCount: prev[entry.id]?.saveCount ?? entry.saveCount,
+          },
+        }));
+      } else {
+        const result = await api.toggleSave(entry.id);
+        setInteractions((prev) => ({
+          ...prev,
+          [entry.id]: { liked: prev[entry.id]?.liked ?? false, saved: result.saved },
+        }));
+        setCounts((prev) => ({
+          ...prev,
+          [entry.id]: {
+            likeCount: prev[entry.id]?.likeCount ?? entry.likeCount,
+            saveCount: result.saveCount,
+          },
+        }));
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) router.push('/auth');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const interactionProps = (entry: DirectoryEntry) => ({
+    status: interactions[entry.id],
+    counts: counts[entry.id],
+    busy,
+    onLike: () => toggle('like', entry),
+    onSave: () => toggle('save', entry),
+  });
 
   return (
     <>
@@ -84,19 +174,35 @@ export function DirectoryExplorer({ entries, variant }: Props) {
                 variant={variant}
                 selected={isDesktop && entry.id === selected?.id}
                 onSelect={() => handleSelect(entry)}
+                {...interactionProps(entry)}
               />
             </li>
           ))}
         </ul>
 
         <div className="hidden md:sticky md:top-32 md:block">
-          {selected ? <DirectoryDetail entry={selected} variant={variant} /> : null}
+          {selected ? (
+            <DirectoryDetail entry={selected} variant={variant} {...interactionProps(selected)} />
+          ) : null}
         </div>
       </div>
 
-      <DirectoryDialog entry={active} variant={variant} onClose={() => setActive(null)} />
+      <DirectoryDialog
+        entry={active}
+        variant={variant}
+        onClose={() => setActive(null)}
+        interaction={active ? interactionProps(active) : null}
+      />
     </>
   );
+}
+
+interface InteractionProps {
+  status?: InteractionStatus;
+  counts?: { likeCount: number; saveCount: number };
+  busy: string | null;
+  onLike: () => void;
+  onSave: () => void;
 }
 
 function DirectoryRow({
@@ -104,64 +210,140 @@ function DirectoryRow({
   variant,
   selected,
   onSelect,
-}: {
+  status,
+  counts,
+  busy,
+  onLike,
+  onSave,
+}: InteractionProps & {
   entry: DirectoryEntry;
   variant: Props['variant'];
   selected: boolean;
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-haspopup="dialog"
-      aria-pressed={selected}
-      aria-label={`نمایش جزئیات ${entry.title}`}
+    <div
       className={cn(
-        'flex h-full w-full gap-4 rounded-surface border-line border-border bg-card p-4 text-start shadow-surface transition-colors duration-(--motion) ease-motion hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex h-full w-full gap-3 rounded-surface border-line border-border bg-card p-4 shadow-surface transition-colors duration-(--motion) ease-motion hover:border-brand/40',
         selected && 'border-brand/50 ring-2 ring-brand/30',
       )}
     >
-      <EntryImage entry={entry} variant={variant} size="row" />
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-haspopup="dialog"
+        aria-pressed={selected}
+        aria-label={`نمایش جزئیات ${entry.title}`}
+        className="flex min-w-0 flex-1 gap-4 rounded-control text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <EntryImage entry={entry} variant={variant} size="row" />
 
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-start justify-between gap-2">
-          <span className="truncate font-bold">{entry.title}</span>
-          <div className="flex shrink-0 items-center gap-1">
-            <BoostBadges boost={entry.boost} />
-            {entry.rating !== null ? (
-              <Badge variant="warning" className="gap-1 rounded-full bg-warning/10 px-2 py-0.5">
-                <Star className="size-3 fill-current" aria-hidden />
-                {faDecimal(entry.rating)}
-                <span className="text-muted-foreground">({faNumber(entry.reviewCount)})</span>
-              </Badge>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-start justify-between gap-2">
+            <span className="truncate font-bold">{entry.title}</span>
+            <div className="flex shrink-0 items-center gap-1">
+              <BoostBadges boost={entry.boost} />
+              {entry.rating !== null ? (
+                <Badge variant="warning" className="gap-1 rounded-full bg-warning/10 px-2 py-0.5">
+                  <Star className="size-3 fill-current" aria-hidden />
+                  {faDecimal(entry.rating)}
+                  <span className="text-muted-foreground">({faNumber(entry.reviewCount)})</span>
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+          <span className="line-clamp-2 block text-sm text-muted-foreground">
+            {entry.subtitle ?? 'بدون توضیح'}
+          </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
+            {entry.city ? (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-3.5" aria-hidden />
+                {entry.city.name}
+              </span>
+            ) : null}
+            {entry.category ? <span>{entry.category.name}</span> : null}
+            {entry.phone ? (
+              <span dir="ltr" className="inline-flex items-center gap-1">
+                <Phone className="size-3.5" aria-hidden />
+                {entry.phone}
+              </span>
             ) : null}
           </div>
         </div>
-        <span className="line-clamp-2 block text-sm text-muted-foreground">
-          {entry.subtitle ?? 'بدون توضیح'}
-        </span>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
-          {entry.city ? (
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="size-3.5" aria-hidden />
-              {entry.city.name}
-            </span>
-          ) : null}
-          {entry.category ? <span>{entry.category.name}</span> : null}
-          {entry.phone ? (
-            <span dir="ltr" className="inline-flex items-center gap-1">
-              <Phone className="size-3.5" aria-hidden />
-              {entry.phone}
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </button>
+      </button>
+      <LikeSaveButtons
+        entry={entry}
+        status={status}
+        counts={counts}
+        busy={busy}
+        onLike={onLike}
+        onSave={onSave}
+        compact
+      />
+    </div>
   );
 }
 
-function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: Props['variant'] }) {
+function LikeSaveButtons({
+  entry,
+  status,
+  counts,
+  busy,
+  onLike,
+  onSave,
+  compact = false,
+}: InteractionProps & { entry: DirectoryEntry; compact?: boolean }) {
+  const likeCount = counts?.likeCount ?? entry.likeCount;
+  const saveCount = counts?.saveCount ?? entry.saveCount;
+
+  return (
+    <div className={cn('flex gap-1.5', compact ? 'shrink-0 flex-col' : 'flex-wrap')}>
+      <button
+        type="button"
+        onClick={onLike}
+        disabled={busy === `${entry.id}:like`}
+        aria-pressed={Boolean(status?.liked)}
+        aria-label={status?.liked ? 'برداشتن لایک' : 'لایک کردن'}
+        className={cn(
+          'focus-ring inline-flex min-h-9 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60',
+          status?.liked
+            ? 'border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+            : 'border-border text-muted-foreground hover:border-rose-300 hover:text-rose-600',
+        )}
+      >
+        <Heart className={cn('size-4', status?.liked && 'fill-current')} aria-hidden />
+        {faNumber(likeCount)}
+      </button>
+      <button
+        type="button"
+        onClick={onSave}
+        disabled={busy === `${entry.id}:save`}
+        aria-pressed={Boolean(status?.saved)}
+        aria-label={status?.saved ? 'حذف از ذخیره‌ها' : 'ذخیره کردن'}
+        className={cn(
+          'focus-ring inline-flex min-h-9 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60',
+          status?.saved
+            ? 'border-brand/40 bg-brand/10 text-brand'
+            : 'border-border text-muted-foreground hover:border-brand/40 hover:text-brand',
+        )}
+      >
+        <Bookmark className={cn('size-4', status?.saved && 'fill-current')} aria-hidden />
+        {faNumber(saveCount)}
+      </button>
+    </div>
+  );
+}
+
+function DirectoryDetail({
+  entry,
+  variant,
+  status,
+  counts,
+  busy,
+  onLike,
+  onSave,
+}: InteractionProps & { entry: DirectoryEntry; variant: Props['variant'] }) {
   return (
     <Card className="space-y-4 p-5">
       <div className="flex items-start gap-4">
@@ -195,6 +377,15 @@ function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: P
         </div>
       </div>
 
+      <LikeSaveButtons
+        entry={entry}
+        status={status}
+        counts={counts}
+        busy={busy}
+        onLike={onLike}
+        onSave={onSave}
+      />
+
       {entry.description && entry.description !== entry.subtitle ? (
         <div className="space-y-1 border-t border-border pt-4">
           <h3 className="text-sm font-semibold">درباره</h3>
@@ -207,6 +398,9 @@ function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: P
           {entry.phone ? (
             <a
               href={`tel:${entry.phone}`}
+              onClick={() =>
+                void api.recordView(entry.slug, 'CONTACT_CLICK').catch(() => undefined)
+              }
               className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
             >
               <span className="inline-flex items-center gap-2 text-muted-foreground">
@@ -223,6 +417,9 @@ function DirectoryDetail({ entry, variant }: { entry: DirectoryEntry; variant: P
               href={entry.website}
               target="_blank"
               rel="noreferrer"
+              onClick={() =>
+                void api.recordView(entry.slug, 'CONTACT_CLICK').catch(() => undefined)
+              }
               className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
             >
               <span className="inline-flex items-center gap-2 text-muted-foreground">
@@ -248,10 +445,12 @@ function DirectoryDialog({
   entry,
   variant,
   onClose,
+  interaction,
 }: {
   entry: DirectoryEntry | null;
   variant: Props['variant'];
   onClose: () => void;
+  interaction: InteractionProps | null;
 }) {
   return (
     <Dialog
@@ -263,7 +462,9 @@ function DirectoryDialog({
       description={entry?.subtitle ?? undefined}
       footer={entry ? <DirectoryActions entry={entry} /> : undefined}
     >
-      {entry ? <DirectoryDialogBody entry={entry} variant={variant} /> : null}
+      {entry && interaction ? (
+        <DirectoryDialogBody entry={entry} variant={variant} interaction={interaction} />
+      ) : null}
     </Dialog>
   );
 }
@@ -271,9 +472,11 @@ function DirectoryDialog({
 function DirectoryDialogBody({
   entry,
   variant,
+  interaction,
 }: {
   entry: DirectoryEntry;
   variant: Props['variant'];
+  interaction: InteractionProps;
 }) {
   return (
     <div className="space-y-4">
@@ -299,6 +502,8 @@ function DirectoryDialogBody({
           ) : null}
         </div>
       </div>
+
+      <LikeSaveButtons entry={entry} {...interaction} />
 
       {entry.description && entry.description !== entry.subtitle ? (
         <div className="space-y-1 border-t border-border pt-4">

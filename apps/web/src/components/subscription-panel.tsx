@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarClock, CreditCard, Sparkles } from 'lucide-react';
+import { CalendarClock, Check, CreditCard, Sparkles } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { priceForInterval, priceTableOf, type PricingDraft } from '@/lib/pricing';
 import { Alert } from '@/components/ui/alert';
@@ -9,15 +9,29 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { faNumber, faPercent, formatToman } from '@/lib/utils';
-import type { BillingOverview, BillingPlan, PlanInterval } from '@/lib/types';
+import { cn, faNumber, faPercent, formatToman } from '@/lib/utils';
+import type { BillingOverview, BillingPlan, FeatureKey, PlanInterval } from '@/lib/types';
 
-const PERIODS: { interval: PlanInterval; label: string }[] = [
-  { interval: 'MONTHLY', label: 'ماهانه' },
-  { interval: 'QUARTERLY', label: 'سه‌ماهه' },
-  { interval: 'SEMIANNUAL', label: 'شش‌ماهه' },
-  { interval: 'YEARLY', label: 'یک‌ساله' },
+const PERIODS: { interval: PlanInterval; label: string; short: string }[] = [
+  { interval: 'MONTHLY', label: 'ماهانه', short: 'ماه' },
+  { interval: 'QUARTERLY', label: 'سه‌ماهه', short: 'سه‌ماه' },
+  { interval: 'SEMIANNUAL', label: 'شش‌ماهه', short: 'شش‌ماه' },
+  { interval: 'YEARLY', label: 'سالانه', short: 'سال' },
 ];
+
+const FEATURE_LABELS: Record<FeatureKey, string> = {
+  BUSINESS: 'کسب‌وکار',
+  BUSINESS_CARD: 'کارت ویزیت',
+  BIOLINK: 'بیولینک',
+  PROFILE_PAGE: 'صفحه اختصاصی',
+  CONTACT_INFO: 'نمایش راه‌های تماس',
+  REVIEWS: 'نظرات',
+  RATING: 'امتیاز ستاره‌ای',
+  PHOTO_UPLOAD: 'آپلود عکس',
+  LOGO_UPLOAD: 'آپلود لوگو',
+  ANALYTICS: 'آمار بازدید',
+  CUSTOM_DOMAIN: 'دامنه اختصاصی',
+};
 
 interface PricingSource {
   monthlyPriceToman: number;
@@ -32,6 +46,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [period, setPeriod] = useState<PlanInterval>('MONTHLY');
 
   useEffect(() => {
     let cancelled = false;
@@ -97,40 +112,41 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
     }
   }
 
-  const upgradablePlans = overview?.plans.filter((plan) => plan.upgradable) ?? [];
+  const plans = overview?.plans ?? [];
+  const recommendedId = plans[Math.min(1, Math.max(0, plans.length - 1))]?.id ?? null;
 
   return (
-    <Card className="space-y-4 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold">
-            <CreditCard className="size-5 text-brand" aria-hidden />
-            طرح و اشتراک
-          </h2>
-          <p className="text-sm text-muted-foreground">طرح فعلی، محدودیت‌ها، ارتقا و تمدید</p>
+    <div className="space-y-5">
+      <Card className="space-y-4 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <CreditCard className="size-5 text-brand" aria-hidden />
+              وضعیت اشتراک
+            </h2>
+            <p className="text-sm text-muted-foreground">طرح فعلی، محدودیت‌ها و مصرف شما</p>
+          </div>
+          {overview?.plan ? (
+            <Badge variant="brand" className="rounded-full bg-brand/10 px-3 py-1">
+              طرح فعلی: {overview.plan.name}
+            </Badge>
+          ) : null}
         </div>
-        {overview?.plan ? (
-          <Badge variant="brand" className="rounded-full bg-brand/10 px-3 py-1">
-            طرح فعلی: {overview.plan.name}
-          </Badge>
+
+        {notice ? <Alert variant="success" title={notice} /> : null}
+        {error ? (
+          <Alert variant="destructive" title="عملیات ناموفق بود">
+            {error}
+          </Alert>
         ) : null}
-      </div>
 
-      {notice ? <Alert variant="success" title={notice} /> : null}
-      {error ? (
-        <Alert variant="destructive" title="عملیات ناموفق بود">
-          {error}
-        </Alert>
-      ) : null}
-
-      {overview === null ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-16 rounded-control" />
-          ))}
-        </div>
-      ) : (
-        <>
+        {overview === null ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Skeleton key={index} className="h-16 rounded-control" />
+            ))}
+          </div>
+        ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
               label="کسب‌وکارهای شما"
@@ -143,93 +159,169 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
               value={overview.features.CONTACT_INFO === false ? 'غیرفعال' : 'فعال'}
             />
           </div>
+        )}
+      </Card>
 
-          {overview.subscription ? (
-            <RenewSection
-              subscription={overview.subscription}
-              busy={busyKey === 'renew'}
-              onRenew={renew}
-            />
-          ) : null}
-
-          <div className="space-y-2">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <Sparkles className="size-4 text-brand" aria-hidden />
-              ارتقای طرح
-            </h3>
-            {upgradablePlans.length === 0 ? (
-              <Alert variant="info" title="بالاترین طرح فعال است">
-                شما در بالاترین طرح موجود هستید.
-              </Alert>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {upgradablePlans.map((plan) => (
-                  <PlanCard
-                    key={plan.id}
-                    plan={plan}
-                    busy={busyKey === `upgrade:${plan.id}`}
-                    disabled={busyKey !== null}
-                    onSelect={(interval) => upgrade(plan.id, interval)}
-                  />
-                ))}
+      {overview ? (
+        <Card className="space-y-5 p-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-xl font-extrabold">
+                <Sparkles className="size-5 text-brand" aria-hidden />
+                قیمتی ساده، بدون غافلگیری
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                دوره پرداخت را انتخاب کنید؛ تخفیف دوره‌های بلندتر به‌صورت خودکار اعمال می‌شود.
+              </p>
+            </div>
+            <div className="rounded-full bg-secondary p-1">
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+                {PERIODS.map((item) => {
+                  const active = period === item.interval;
+                  const discount = discountOf(plans[0] ?? pricingSourceOf(overview), item.interval);
+                  return (
+                    <button
+                      key={item.interval}
+                      type="button"
+                      onClick={() => setPeriod(item.interval)}
+                      className={cn(
+                        'focus-ring rounded-full px-3 py-1.5 text-xs font-bold transition-colors',
+                        active
+                          ? 'bg-card text-foreground shadow-control'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {item.label}
+                      {discount > 0 ? (
+                        <span className="ms-1 text-[10px] text-success">{faPercent(discount)}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              با انتخاب یک طرح، اشتراک همه کسب‌وکارهای شما به‌روزرسانی می‌شود. تنزل طرح امکان‌پذیر
-              نیست.
-            </p>
+            </div>
           </div>
-        </>
-      )}
-    </Card>
+
+          {plans.length === 0 ? (
+            <Alert variant="info" title="طرحی برای نمایش وجود ندارد" />
+          ) : (
+            <div className="grid items-stretch gap-4 lg:grid-cols-3">
+              {plans.map((plan) => (
+                <PlanPricingCard
+                  key={plan.id}
+                  plan={plan}
+                  period={period}
+                  recommended={plan.id === recommendedId}
+                  current={overview.plan?.id === plan.id}
+                  busy={busyKey === `upgrade:${plan.id}`}
+                  disabled={busyKey !== null || !plan.upgradable}
+                  onSelect={() => upgrade(plan.id, period)}
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            با انتخاب یک طرح، اشتراک همه کسب‌وکارهای شما به‌روزرسانی می‌شود. تنزل طرح امکان‌پذیر
+            نیست.
+          </p>
+        </Card>
+      ) : null}
+
+      {overview?.subscription ? (
+        <RenewSection
+          subscription={overview.subscription}
+          busy={busyKey === 'renew'}
+          onRenew={renew}
+        />
+      ) : null}
+    </div>
   );
 }
 
-function PlanCard({
+function PlanPricingCard({
   plan,
+  period,
+  recommended,
+  current,
   busy,
   disabled,
   onSelect,
 }: {
   plan: BillingPlan;
+  period: PlanInterval;
+  recommended: boolean;
+  current: boolean;
   busy: boolean;
   disabled: boolean;
-  onSelect: (interval: PlanInterval) => void;
+  onSelect: () => void;
 }) {
-  const [selected, setSelected] = useState<PlanInterval>(initialInterval(plan.interval));
-  const contactEnabled =
-    plan.features.find((feature) => feature.feature === 'CONTACT_INFO')?.enabled ?? true;
+  const price = priceForInterval(period, priceTableOf(draftOf(plan)));
+  const periodLabel = PERIODS.find((item) => item.interval === period)?.short ?? 'ماه';
+  const benefits = planBenefits(plan);
 
   return (
-    <div className="flex flex-col gap-3 rounded-surface border-line border-border p-4">
+    <div
+      className={cn(
+        'relative flex flex-col rounded-surface border p-5 transition-shadow',
+        recommended
+          ? 'border-brand/50 bg-[linear-gradient(180deg,color-mix(in_oklch,var(--brand)_10%,transparent),transparent_55%)] shadow-overlay'
+          : 'border-border bg-card shadow-surface',
+      )}
+    >
+      {recommended ? (
+        <Badge
+          variant="brand"
+          className="absolute -top-3 start-4 rounded-full bg-brand px-3 py-1 text-brand-foreground shadow-control"
+        >
+          پیشنهادی
+        </Badge>
+      ) : null}
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="font-bold">{plan.name}</h4>
-          <Badge className="rounded-full bg-secondary px-2 py-1">
-            تا {formatLimit(plan.businessLimit)} کسب‌وکار
-          </Badge>
+          <h3 className="text-lg font-extrabold">{plan.name}</h3>
+          {current ? (
+            <Badge variant="success" className="rounded-full bg-success/10 px-2 py-0.5">
+              طرح فعلی
+            </Badge>
+          ) : null}
         </div>
-        {plan.description ? (
-          <p className="text-xs leading-6 text-muted-foreground">{plan.description}</p>
-        ) : null}
-        <p className="text-xs text-muted-foreground">
-          راه‌های تماس: {contactEnabled ? 'نمایش کامل' : 'نمایش محدود'}
+        <p className="min-h-10 text-xs leading-6 text-muted-foreground">
+          {plan.description ?? 'مناسب برای رشد کسب‌وکار شما'}
         </p>
       </div>
 
-      <PeriodSelector
-        pricing={plan}
-        name={`upgrade-${plan.id}`}
-        selected={selected}
-        onSelect={setSelected}
-      />
+      <div className="mt-4 border-y border-border py-4">
+        <p className="text-3xl font-black tracking-tight">
+          {formatToman(price)}
+          <span className="ms-1 text-xs font-medium text-muted-foreground">
+            تومان / {periodLabel}
+          </span>
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {plan.businessLimit === null
+            ? 'کسب‌وکار نامحدود'
+            : `تا ${faNumber(plan.businessLimit)} کسب‌وکار`}
+        </p>
+      </div>
+
+      <ul className="mt-4 flex-1 space-y-2 text-sm">
+        {benefits.map((benefit) => (
+          <li key={benefit} className="flex items-start gap-2">
+            <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-success/10 text-success">
+              <Check className="size-3.5" aria-hidden />
+            </span>
+            <span className="leading-6">{benefit}</span>
+          </li>
+        ))}
+      </ul>
 
       <Button
-        onClick={() => onSelect(selected)}
-        disabled={disabled || busy}
-        className="mt-auto w-full"
+        onClick={onSelect}
+        disabled={disabled || busy || current}
+        variant={recommended ? 'default' : 'outline'}
+        className="mt-5 w-full"
       >
-        {busy ? 'در حال اعمال…' : 'ارتقا به این طرح'}
+        {busy ? 'در حال اعمال…' : current ? 'طرح فعلی شما' : `انتخاب ${plan.name}`}
       </Button>
     </div>
   );
@@ -247,22 +339,23 @@ function RenewSection({
   const [selected, setSelected] = useState<PlanInterval>(initialInterval(subscription.interval));
 
   return (
-    <div className="space-y-3 rounded-surface border-line border-border p-4">
+    <Card className="space-y-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <CalendarClock className="size-4 text-brand" aria-hidden />
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <CalendarClock className="size-5 text-brand" aria-hidden />
             تمدید اشتراک
-          </h3>
+          </h2>
           <p className="text-xs text-muted-foreground">
             پایان دوره: {new Date(subscription.currentPeriodEnd).toLocaleDateString('fa-IR')}
           </p>
         </div>
         <Badge
           variant={subscription.canRenew ? 'success' : 'secondary'}
-          className={`rounded-full px-3 py-1 ${
-            subscription.canRenew ? 'bg-success/10' : 'bg-secondary'
-          }`}
+          className={cn(
+            'rounded-full px-3 py-1',
+            subscription.canRenew ? 'bg-success/10' : 'bg-secondary',
+          )}
         >
           {faNumber(subscription.daysRemaining)} روز باقی مانده
         </Badge>
@@ -285,7 +378,7 @@ function RenewSection({
           تمدید اشتراک فقط در {faNumber(subscription.renewWindowDays)} روز آخر دوره امکان‌پذیر است.
         </Alert>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -303,7 +396,7 @@ function PeriodSelector({
   const table = priceTableOf(draftOf(pricing));
 
   return (
-    <div className="space-y-1.5">
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {PERIODS.map((period) => {
         const price = priceForInterval(period.interval, table);
         const discount = discountOf(pricing, period.interval);
@@ -311,9 +404,10 @@ function PeriodSelector({
         return (
           <label
             key={period.interval}
-            className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-xs transition-colors duration-(--motion) ease-motion ${
-              active ? 'border-brand/50 bg-brand/10' : 'border-border hover:bg-accent'
-            }`}
+            className={cn(
+              'flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-xs transition-colors',
+              active ? 'border-brand/50 bg-brand/10' : 'border-border hover:bg-accent',
+            )}
           >
             <span className="flex items-center gap-2">
               <input
@@ -328,7 +422,7 @@ function PeriodSelector({
             <span className="flex items-center gap-2">
               {discount > 0 ? (
                 <Badge variant="success" className="rounded-full bg-success/10 px-2 py-0.5">
-                  {faPercent(discount)} تخفیف
+                  {faPercent(discount)}
                 </Badge>
               ) : null}
               <span className="font-bold">{formatToman(price)}</span>
@@ -338,6 +432,38 @@ function PeriodSelector({
       })}
     </div>
   );
+}
+
+function planBenefits(plan: BillingPlan): string[] {
+  const benefits: string[] = [];
+  benefits.push(
+    plan.businessLimit === null
+      ? 'کسب‌وکار نامحدود'
+      : `تا ${faNumber(plan.businessLimit)} کسب‌وکار`,
+  );
+  const limitFor = (feature: FeatureKey) =>
+    plan.limits.find((item) => item.feature === feature)?.limit;
+  const cardLimit = limitFor('BUSINESS_CARD');
+  const bioLimit = limitFor('BIOLINK');
+  benefits.push(
+    cardLimit === null || cardLimit === undefined
+      ? 'کارت ویزیت نامحدود'
+      : `${faNumber(cardLimit)} کارت ویزیت`,
+  );
+  benefits.push(
+    bioLimit === null || bioLimit === undefined
+      ? 'بیولینک نامحدود'
+      : `${faNumber(bioLimit)} بیولینک`,
+  );
+  const contact = plan.features.find((item) => item.feature === 'CONTACT_INFO')?.enabled;
+  benefits.push(contact ? 'نمایش کامل راه‌های تماس' : 'نمایش محدود راه‌های تماس');
+  for (const feature of plan.features) {
+    if (!feature.enabled || feature.feature === 'CONTACT_INFO') continue;
+    if (['BUSINESS', 'BUSINESS_CARD', 'BIOLINK'].includes(feature.feature)) continue;
+    benefits.push(FEATURE_LABELS[feature.feature]);
+    if (benefits.length >= 6) break;
+  }
+  return benefits;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -370,6 +496,18 @@ function discountOf(pricing: PricingSource, interval: PlanInterval): number {
     default:
       return 0;
   }
+}
+
+function pricingSourceOf(overview: BillingOverview): PricingSource {
+  return (
+    overview.plan ?? {
+      monthlyPriceToman: 0,
+      quarterlyDiscount: 0,
+      semiAnnualDiscount: 0,
+      yearlyDiscount: 0,
+      payPerUseMarkup: 0,
+    }
+  );
 }
 
 function initialInterval(interval: PlanInterval): PlanInterval {

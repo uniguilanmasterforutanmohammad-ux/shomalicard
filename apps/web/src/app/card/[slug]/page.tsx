@@ -6,6 +6,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { Card } from '@/components/ui/card';
 import { CardToCard } from '@/components/ui/card-to-card';
+import { TrackedContactLink } from '@/components/tracked-contact-link';
 import { getPublicBusiness } from '@/lib/server-api';
 import { SocialIcon, linkHref, linkTypeMeta } from '@/lib/link-types';
 import { SITE_NAME, SITE_URL } from '@/lib/seo';
@@ -87,7 +88,8 @@ export default async function BusinessCardPage({ params }: PageProps) {
 
           <div className="space-y-2 border-t border-border p-6 text-sm">
             {card.phone ? (
-              <a
+              <TrackedContactLink
+                slug={business.slug}
                 href={`tel:${card.phone}`}
                 className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
               >
@@ -98,10 +100,11 @@ export default async function BusinessCardPage({ params }: PageProps) {
                 <span dir="ltr" className="font-semibold">
                   {card.phone}
                 </span>
-              </a>
+              </TrackedContactLink>
             ) : null}
             {card.whatsapp ? (
-              <a
+              <TrackedContactLink
+                slug={business.slug}
                 href={`https://wa.me/${card.whatsapp.replace(/\D/g, '')}`}
                 target="_blank"
                 rel="noreferrer"
@@ -114,10 +117,11 @@ export default async function BusinessCardPage({ params }: PageProps) {
                 <span dir="ltr" className="font-semibold">
                   {card.whatsapp}
                 </span>
-              </a>
+              </TrackedContactLink>
             ) : null}
             {card.email ? (
-              <a
+              <TrackedContactLink
+                slug={business.slug}
                 href={`mailto:${card.email}`}
                 className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
               >
@@ -128,10 +132,11 @@ export default async function BusinessCardPage({ params }: PageProps) {
                 <span dir="ltr" className="font-semibold">
                   {card.email}
                 </span>
-              </a>
+              </TrackedContactLink>
             ) : null}
             {card.website ? (
-              <a
+              <TrackedContactLink
+                slug={business.slug}
                 href={linkHref('website', card.website)}
                 target="_blank"
                 rel="noreferrer"
@@ -144,7 +149,7 @@ export default async function BusinessCardPage({ params }: PageProps) {
                 <span dir="ltr" className="max-w-[60%] truncate font-semibold">
                   {card.website}
                 </span>
-              </a>
+              </TrackedContactLink>
             ) : null}
             {card.address ? (
               <div className="rounded-control bg-secondary px-4 py-3">
@@ -160,7 +165,8 @@ export default async function BusinessCardPage({ params }: PageProps) {
           {card.socialLinks.length > 0 ? (
             <div className="flex flex-wrap gap-2 border-t border-border p-6 pt-4">
               {card.socialLinks.map((link) => (
-                <a
+                <TrackedContactLink
+                  slug={business.slug}
                   key={`${link.label}-${link.url}`}
                   href={linkHref(link.type, link.url)}
                   target="_blank"
@@ -169,7 +175,7 @@ export default async function BusinessCardPage({ params }: PageProps) {
                 >
                   <SocialIcon type={link.type ?? ''} className="size-3.5" />
                   {link.label || linkTypeMeta(link.type)?.label}
-                </a>
+                </TrackedContactLink>
               ))}
             </div>
           ) : null}

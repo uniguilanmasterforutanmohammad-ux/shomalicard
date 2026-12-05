@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   ExternalLink,
+  CreditCard,
   LayoutDashboard,
   LifeBuoy,
   MessageSquare,
@@ -30,6 +31,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/dashboard', label: 'خانه', icon: LayoutDashboard },
       { href: '/dashboard/businesses/new', label: 'کسب‌وکار جدید', icon: PlusCircle },
+      { href: '/dashboard/subscription', label: 'طرح و اشتراک', icon: CreditCard },
       { href: '/dashboard/invoices', label: 'فاکتورها', icon: ReceiptText },
       { href: '/dashboard/verifications', label: 'احراز هویت', icon: ShieldCheck },
       { href: '/dashboard/profile', label: 'پروفایل', icon: UserRound },

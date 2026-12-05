@@ -14,6 +14,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { TrackedContactLink } from '@/components/tracked-contact-link';
 import { linkHref, linkTypeMeta, SocialIcon } from '@/lib/link-types';
 import { cn, faDecimal, faNumber } from '@/lib/utils';
 import type { BusinessDetail, SocialLink } from '@/lib/types';
@@ -109,7 +110,8 @@ export function BioLinkSinglePage({ business, url }: Props) {
             const highlight = index === 0;
             return (
               <li key={`${link.type ?? 'custom'}-${link.url}-${index}`}>
-                <a
+                <TrackedContactLink
+                  slug={business.slug}
                   href={linkHref(link.type, link.url)}
                   target="_blank"
                   rel="noreferrer"
@@ -139,7 +141,7 @@ export function BioLinkSinglePage({ business, url }: Props) {
                       {linkTypeMeta(link.type)?.label ?? 'لینک'}
                     </span>
                   </span>
-                </a>
+                </TrackedContactLink>
               </li>
             );
           })}
@@ -155,40 +157,44 @@ export function BioLinkSinglePage({ business, url }: Props) {
           <ul className="mt-6 flex flex-wrap justify-center gap-2" aria-label="راه‌های تماس">
             {card.phone ? (
               <li>
-                <a
+                <TrackedContactLink
+                  slug={business.slug}
                   href={`tel:${card.phone}`}
                   aria-label={`تماس: ${card.phone}`}
                   className="flex size-11 items-center justify-center rounded-full border-line border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <Phone className="size-5" />
-                </a>
+                </TrackedContactLink>
               </li>
             ) : null}
             {card.whatsapp ? (
               <li>
-                <a
+                <TrackedContactLink
+                  slug={business.slug}
                   href={`https://wa.me/${card.whatsapp.replace(/\D/g, '')}`}
                   aria-label={`واتساپ: ${card.whatsapp}`}
                   className="flex size-11 items-center justify-center rounded-full border-line border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <MessageCircle className="size-5" />
-                </a>
+                </TrackedContactLink>
               </li>
             ) : null}
             {card.email ? (
               <li>
-                <a
+                <TrackedContactLink
+                  slug={business.slug}
                   href={`mailto:${card.email}`}
                   aria-label={`ایمیل: ${card.email}`}
                   className="flex size-11 items-center justify-center rounded-full border-line border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <Mail className="size-5" />
-                </a>
+                </TrackedContactLink>
               </li>
             ) : null}
             {card.website ? (
               <li>
-                <a
+                <TrackedContactLink
+                  slug={business.slug}
                   href={linkHref('website', card.website)}
                   target="_blank"
                   rel="noreferrer"
@@ -196,7 +202,7 @@ export function BioLinkSinglePage({ business, url }: Props) {
                   className="flex size-11 items-center justify-center rounded-full border-line border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <Globe className="size-5" />
-                </a>
+                </TrackedContactLink>
               </li>
             ) : null}
           </ul>

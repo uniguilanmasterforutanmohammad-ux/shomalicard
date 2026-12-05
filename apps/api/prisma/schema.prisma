@@ -100,6 +100,7 @@ enum UsageMetric {
   CARD_VIEW
   BIOLINK_VIEW
   PROFILE_VIEW
+  CONTACT_CLICK
   REVIEW
   PHOTO_UPLOAD
   SMS_OTP
@@ -187,6 +188,8 @@ model User {
   invoices         Invoice[]
   verificationRequests VerificationRequest[]
   inquiryResults       InquiryResult[]
+  businessLikes        BusinessLike[]
+  businessSaves        BusinessSave[]
 
   @@index([createdAt])
 }
@@ -272,10 +275,38 @@ model Business {
   reviews      Review[]
   boosts       BusinessBoost[]
   usageRecords UsageRecord[]
+  likes        BusinessLike[]
+  saves        BusinessSave[]
 
   @@index([status, cityId, categoryId])
   @@index([ownerId])
   @@index([name])
+}
+
+model BusinessLike {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  businessId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@index([businessId, createdAt])
+}
+
+model BusinessSave {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  businessId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@index([businessId, createdAt])
 }
 
 model BusinessCard {

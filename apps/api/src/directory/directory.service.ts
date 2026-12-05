@@ -64,6 +64,7 @@ export class DirectoryService {
         bioLink: { select: { isActive: true } },
         media: { where: { kind: 'LOGO' }, take: 1, select: { objectKey: true } },
         reviews: { where: { status: 'PUBLISHED' }, select: { rating: true } },
+        _count: { select: { likes: true, saves: true } },
         boosts: {
           where: { endsAt: { gt: now } },
           select: {
@@ -112,6 +113,8 @@ export class DirectoryService {
           logoUrl: this.mediaUrl(row.media[0]?.objectKey),
           rating,
           reviewCount,
+          likeCount: row._count.likes,
+          saveCount: row._count.saves,
           hasCard: true,
           hasBioLink: Boolean(row.bioLink?.isActive),
           boost: { ladder: boost.ladder, top: boost.topActive },
@@ -153,6 +156,7 @@ export class DirectoryService {
         card: { select: { isActive: true } },
         media: { where: { kind: 'AVATAR' }, take: 1, select: { objectKey: true } },
         reviews: { where: { status: 'PUBLISHED' }, select: { rating: true } },
+        _count: { select: { likes: true, saves: true } },
         boosts: {
           where: { endsAt: { gt: now } },
           select: {
@@ -194,6 +198,8 @@ export class DirectoryService {
           avatarUrl: this.mediaUrl(row.media[0]?.objectKey),
           rating,
           reviewCount,
+          likeCount: row._count.likes,
+          saveCount: row._count.saves,
           hasCard: Boolean(row.card?.isActive),
           hasBioLink: true,
           boost: { ladder: boost.ladder, top: boost.topActive },

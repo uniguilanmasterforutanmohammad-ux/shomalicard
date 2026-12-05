@@ -48,6 +48,8 @@ export interface BusinessCardItem {
   logoUrl: string | null;
   rating: number | null;
   reviewCount: number;
+  likeCount: number;
+  saveCount: number;
   boost: { ladder: boolean; top: boolean };
 }
 
@@ -64,6 +66,8 @@ export interface BioLinkItem {
   avatarUrl: string | null;
   rating: number | null;
   reviewCount: number;
+  likeCount: number;
+  saveCount: number;
   boost: { ladder: boolean; top: boolean };
 }
 
@@ -85,6 +89,8 @@ export interface DirectoryEntry {
   website: string | null;
   rating: number | null;
   reviewCount: number;
+  likeCount: number;
+  saveCount: number;
   hasCard?: boolean;
   hasBioLink?: boolean;
   boost?: { ladder: boolean; top: boolean };
@@ -881,7 +887,15 @@ export interface AnalyticsMetricTotals {
   CARD_VIEW: number;
   BIOLINK_VIEW: number;
   PROFILE_VIEW: number;
+  CONTACT_CLICK: number;
   total: number;
+  likes: number;
+  saves: number;
+}
+
+export interface InteractionStatus {
+  liked: boolean;
+  saved: boolean;
 }
 
 export interface BusinessAnalytics {

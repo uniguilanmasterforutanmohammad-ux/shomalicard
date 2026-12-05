@@ -36,7 +36,7 @@ export function AnalyticsPanel() {
           آمار بازدید
         </h2>
         <p className="text-sm text-muted-foreground">
-          بازدید صفحه کسب‌وکار، کارت ویزیت و بیولینک در ۳۰ روز گذشته
+          نمایش، کلیک روی راه‌های تماس، لایک و ذخیره کسب‌وکارهای شما
         </p>
       </div>
 
@@ -57,10 +57,10 @@ export function AnalyticsPanel() {
       {data ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="کل بازدید" value={data.totals.total} />
-            <Stat label="بازدید صفحه" value={data.totals.PROFILE_VIEW} />
-            <Stat label="بازدید کارت ویزیت" value={data.totals.CARD_VIEW} />
-            <Stat label="بازدید بیولینک" value={data.totals.BIOLINK_VIEW} />
+            <Stat label="کل نمایش" value={data.totals.total} />
+            <Stat label="کلیک روی راه‌های تماس" value={data.totals.CONTACT_CLICK} />
+            <Stat label="لایک" value={data.totals.likes} />
+            <Stat label="ذخیره" value={data.totals.saves} />
           </div>
 
           {data.businesses.length === 0 ? (
@@ -73,9 +73,10 @@ export function AnalyticsPanel() {
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className="py-2 text-start font-normal">کسب‌وکار</th>
-                    <th className="py-2 text-start font-normal">صفحه</th>
-                    <th className="py-2 text-start font-normal">کارت ویزیت</th>
-                    <th className="py-2 text-start font-normal">بیولینک</th>
+                    <th className="py-2 text-start font-normal">نمایش</th>
+                    <th className="py-2 text-start font-normal">کلیک</th>
+                    <th className="py-2 text-start font-normal">لایک</th>
+                    <th className="py-2 text-start font-normal">ذخیره</th>
                     <th className="py-2 text-start font-normal">۳۰ روز اخیر</th>
                   </tr>
                 </thead>
@@ -83,9 +84,10 @@ export function AnalyticsPanel() {
                   {data.businesses.map((business) => (
                     <tr key={business.id} className="border-b border-border/60">
                       <td className="py-2 font-semibold">{business.name}</td>
-                      <td className="py-2">{faNumber(business.totals.PROFILE_VIEW)}</td>
-                      <td className="py-2">{faNumber(business.totals.CARD_VIEW)}</td>
-                      <td className="py-2">{faNumber(business.totals.BIOLINK_VIEW)}</td>
+                      <td className="py-2">{faNumber(business.totals.total)}</td>
+                      <td className="py-2">{faNumber(business.totals.CONTACT_CLICK)}</td>
+                      <td className="py-2">{faNumber(business.totals.likes)}</td>
+                      <td className="py-2">{faNumber(business.totals.saves)}</td>
                       <td className="py-2">{faNumber(business.last30Days.total)}</td>
                     </tr>
                   ))}

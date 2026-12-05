@@ -66,6 +66,7 @@ import type {
   AdminInquiryResult,
   AdminVerificationConfig,
   InquirySyncResult,
+  InteractionStatus,
 } from './types';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_PATH ?? '/api/v1';
@@ -278,10 +279,29 @@ export const api = {
   myAnalytics() {
     return request<AnalyticsOverview>('/analytics/mine');
   },
-  recordView(slug: string, metric: 'CARD_VIEW' | 'BIOLINK_VIEW' | 'PROFILE_VIEW') {
+  recordView(
+    slug: string,
+    metric: 'CARD_VIEW' | 'BIOLINK_VIEW' | 'PROFILE_VIEW' | 'CONTACT_CLICK',
+  ) {
     return request<{ recorded: boolean }>(`/public/businesses/${encodeURIComponent(slug)}/view`, {
       method: 'POST',
       body: JSON.stringify({ metric }),
+    });
+  },
+  myInteractions(ids: string[]) {
+    const query = new URLSearchParams({ ids: ids.join(',') });
+    return request<Record<string, InteractionStatus>>(`/interactions?${query.toString()}`);
+  },
+  toggleLike(businessId: string) {
+    return request<{ liked: boolean; likeCount: number }>(`/interactions/${businessId}/like`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  toggleSave(businessId: string) {
+    return request<{ saved: boolean; saveCount: number }>(`/interactions/${businessId}/save`, {
+      method: 'POST',
+      body: JSON.stringify({}),
     });
   },
   linkPolicy() {

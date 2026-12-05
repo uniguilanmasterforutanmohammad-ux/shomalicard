@@ -6,6 +6,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ReviewForm } from '@/components/review-form';
+import { TrackedContactLink } from '@/components/tracked-contact-link';
 import { ViewTracker } from '@/components/view-tracker';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -192,10 +193,17 @@ function CardSection({ business }: { business: BusinessDetail }) {
       {card.about ? <p className="text-sm leading-7 text-muted-foreground">{card.about}</p> : null}
       <div className="grid gap-2 text-sm sm:grid-cols-2">
         {card.phone ? (
-          <InfoRow label="تلفن" value={card.phone} href={`tel:${card.phone}`} ltr />
+          <InfoRow
+            slug={business.slug}
+            label="تلفن"
+            value={card.phone}
+            href={`tel:${card.phone}`}
+            ltr
+          />
         ) : null}
         {card.whatsapp ? (
           <InfoRow
+            slug={business.slug}
             label="واتساپ"
             value={card.whatsapp}
             href={`https://wa.me/${card.whatsapp.replace(/\D/g, '')}`}
@@ -203,17 +211,30 @@ function CardSection({ business }: { business: BusinessDetail }) {
           />
         ) : null}
         {card.website ? (
-          <InfoRow label="وب‌سایت" value={card.website} href={card.website} ltr />
+          <InfoRow
+            slug={business.slug}
+            label="وب‌سایت"
+            value={card.website}
+            href={card.website}
+            ltr
+          />
         ) : null}
         {card.email ? (
-          <InfoRow label="ایمیل" value={card.email} href={`mailto:${card.email}`} ltr />
+          <InfoRow
+            slug={business.slug}
+            label="ایمیل"
+            value={card.email}
+            href={`mailto:${card.email}`}
+            ltr
+          />
         ) : null}
         {card.address ? <InfoRow label="نشانی" value={card.address} /> : null}
       </div>
       {card.socialLinks.length > 0 ? (
         <div className="flex flex-wrap gap-2 pt-1">
           {card.socialLinks.map((link) => (
-            <a
+            <TrackedContactLink
+              slug={business.slug}
               key={`${link.label}-${link.url}`}
               href={linkHref(link.type, link.url)}
               target="_blank"
@@ -224,7 +245,7 @@ function CardSection({ business }: { business: BusinessDetail }) {
                 <SocialIcon type={link.type ?? ''} className="size-3.5" />
               ) : null}
               {link.label || linkTypeMeta(link.type)?.label}
-            </a>
+            </TrackedContactLink>
           ))}
         </div>
       ) : null}
@@ -259,7 +280,8 @@ function BioLinkSection({ business }: { business: BusinessDetail }) {
       <SectionHeading title={bioLink.title ?? 'بیولینک'} subtitle={bioLink.bio ?? undefined} />
       <div className="grid gap-2">
         {bioLink.links.map((link) => (
-          <a
+          <TrackedContactLink
+            slug={business.slug}
             key={`${link.label}-${link.url}`}
             href={linkHref(link.type, link.url)}
             target="_blank"
@@ -268,7 +290,7 @@ function BioLinkSection({ business }: { business: BusinessDetail }) {
           >
             <span>{link.label}</span>
             <ExternalLink className="size-4 text-brand" aria-hidden />
-          </a>
+          </TrackedContactLink>
         ))}
       </div>
       <Link
@@ -328,10 +350,18 @@ function ContactSection({ business }: { business: BusinessDetail }) {
       <h2 className="text-lg font-bold">تماس سریع</h2>
       <div className="space-y-2 text-sm">
         {card.phone ? (
-          <ContactRow icon={Phone} label="تلفن" value={card.phone} href={`tel:${card.phone}`} ltr />
+          <ContactRow
+            slug={business.slug}
+            icon={Phone}
+            label="تلفن"
+            value={card.phone}
+            href={`tel:${card.phone}`}
+            ltr
+          />
         ) : null}
         {card.whatsapp ? (
           <ContactRow
+            slug={business.slug}
             icon={MessageCircle}
             label="واتساپ"
             value={card.whatsapp}
@@ -340,10 +370,18 @@ function ContactSection({ business }: { business: BusinessDetail }) {
           />
         ) : null}
         {card.website ? (
-          <ContactRow icon={Globe} label="وب‌سایت" value={card.website} href={card.website} ltr />
+          <ContactRow
+            slug={business.slug}
+            icon={Globe}
+            label="وب‌سایت"
+            value={card.website}
+            href={card.website}
+            ltr
+          />
         ) : null}
         {card.email ? (
           <ContactRow
+            slug={business.slug}
             icon={Mail}
             label="ایمیل"
             value={card.email}
@@ -366,12 +404,14 @@ function ContactSection({ business }: { business: BusinessDetail }) {
 }
 
 function ContactRow({
+  slug,
   icon: Icon,
   label,
   value,
   href,
   ltr,
 }: {
+  slug: string;
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string;
@@ -379,7 +419,8 @@ function ContactRow({
   ltr?: boolean;
 }) {
   return (
-    <a
+    <TrackedContactLink
+      slug={slug}
       href={href}
       target={href.startsWith('http') ? '_blank' : undefined}
       rel={href.startsWith('http') ? 'noreferrer' : undefined}
@@ -392,7 +433,7 @@ function ContactRow({
       <span dir={ltr ? 'ltr' : undefined} className="max-w-[60%] truncate font-semibold">
         {value}
       </span>
-    </a>
+    </TrackedContactLink>
   );
 }
 
@@ -474,11 +515,13 @@ function SectionHeading({ title, subtitle }: { title: string; subtitle?: string 
 }
 
 function InfoRow({
+  slug,
   label,
   value,
   href,
   ltr,
 }: {
+  slug?: string;
   label: string;
   value: string;
   href?: string;
@@ -496,9 +539,19 @@ function InfoRow({
   return (
     <div className="flex items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3">
       {href ? (
-        <a href={href} className="focus-ring flex w-full items-center justify-between gap-3">
-          {content}
-        </a>
+        slug ? (
+          <TrackedContactLink
+            slug={slug}
+            href={href}
+            className="focus-ring flex w-full items-center justify-between gap-3"
+          >
+            {content}
+          </TrackedContactLink>
+        ) : (
+          <a href={href} className="focus-ring flex w-full items-center justify-between gap-3">
+            {content}
+          </a>
+        )
       ) : (
         content
       )}
