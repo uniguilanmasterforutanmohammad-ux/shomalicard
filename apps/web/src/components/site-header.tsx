@@ -9,11 +9,8 @@ import { ThemeToggle } from './theme-toggle';
 import { cn } from '@/lib/utils';
 
 const navItems = [
-  { href: '/directory/business-cards', label: 'کارت ویزیت‌ها' },
-  { href: '/directory/biolinks', label: 'بیولینک‌ها' },
-  { href: '/dashboard', label: 'داشبورد' },
+  { href: '/directory/business-cards', label: 'لیست کسب و کارها' },
   { href: '/support', label: 'پشتیبانی' },
-  { href: '/chat', label: 'چت زنده' },
 ];
 
 export function SiteHeader() {
