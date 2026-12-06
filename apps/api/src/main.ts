@@ -17,11 +17,17 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
+  const isProduction = config.get<string>('NODE_ENV') === 'production';
+  const swaggerEnabled =
+    config.get<string>('SWAGGER_ENABLED') === 'true' || (!isProduction && config.get<string>('SWAGGER_ENABLED') !== 'false');
 
   app.set('trust proxy', 1);
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      // The API only serves JSON in production, so the default strict CSP is
+      // safe there. In development Swagger UI is mounted, which needs inline
+      // scripts, so CSP is relaxed only when the docs are enabled.
+      contentSecurityPolicy: swaggerEnabled ? false : undefined,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
@@ -59,22 +65,26 @@ async function bootstrap(): Promise<void> {
     exposedHeaders: ['X-Request-Id'],
   });
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Shomalicard API')
-    .setDescription('Business directory, business cards, biolinks, and OTP authentication.')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, document, {
-    swaggerOptions: { persistAuthorization: true },
-  });
+  if (swaggerEnabled) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('Shomalicard API')
+      .setDescription('Business directory, business cards, biolinks, and OTP authentication.')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('docs', app, document, {
+      swaggerOptions: { persistAuthorization: true },
+    });
+  }
 
   app.enableShutdownHooks();
 
   const port = config.getOrThrow<number>('PORT');
   await app.listen(port, '0.0.0.0');
-  logger.log(`API listening on http://localhost:${port} (docs: /docs)`);
+  logger.log(
+    `API listening on http://localhost:${port}${swaggerEnabled ? ' (docs: /docs)' : ''}`,
+  );
 }
 
 void bootstrap();

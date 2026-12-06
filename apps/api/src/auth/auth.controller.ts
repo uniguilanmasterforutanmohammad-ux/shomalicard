@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import { AuthService } from './auth.service';
@@ -23,6 +24,7 @@ export class AuthController {
   @Public()
   @Post('otp/request')
   @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: 'Request a one-time code by SMS or email' })
   requestOtp(@Body() dto: RequestOtpDto, @Req() request: Request) {
     return this.auth.requestOtp(dto.identifier, this.meta(request), dto.via);
@@ -31,6 +33,7 @@ export class AuthController {
   @Public()
   @Post('otp/verify')
   @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({ summary: 'Verify a one-time code and start a session' })
   async verifyOtp(
     @Body() dto: VerifyOtpDto,
@@ -44,6 +47,7 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Rotate the refresh token and issue a new access token' })
   async refresh(
     @Body() dto: RefreshTokenDto,

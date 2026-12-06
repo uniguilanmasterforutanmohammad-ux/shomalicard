@@ -3,6 +3,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,12 +20,27 @@ const OTP_LENGTH = 6;
 
 @Injectable()
 export class OtpService {
+  private readonly logger = new Logger(OtpService.name);
+  private readonly pepperValue: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    const configuredPepper = this.config.get<string>('OTP_PEPPER');
+    if (configuredPepper) {
+      this.pepperValue = configuredPepper;
+    } else {
+      this.pepperValue = this.config.getOrThrow<string>('JWT_SECRET');
+      if (this.config.get<string>('NODE_ENV') === 'production') {
+        this.logger.warn(
+          'OTP_PEPPER is not set; falling back to JWT_SECRET. Set a dedicated OTP_PEPPER in production.',
+        );
+      }
+    }
+  }
 
   async request(
     identifier: string,
@@ -100,7 +116,7 @@ export class OtpService {
           id: challengeId,
           channel,
           identifier: value,
-          codeHash: hmacSha256(`${challengeId}:${code}`, this.pepper),
+          codeHash: hmacSha256(`${challengeId}:${code}`, this.pepperValue),
           purpose: 'LOGIN',
           maxAttempts,
           expiresAt,
@@ -169,7 +185,7 @@ export class OtpService {
       );
     }
 
-    const expected = hmacSha256(`${record.id}:${code}`, this.pepper);
+    const expected = hmacSha256(`${record.id}:${code}`, this.pepperValue);
     if (!safeEqualHex(record.codeHash, expected)) {
       const updated = await this.prisma.otpCode.update({
         where: { id: record.id },
@@ -195,10 +211,6 @@ export class OtpService {
     }
 
     return this.upsertVerifiedUser(record.channel, record.identifier);
-  }
-
-  private get pepper(): string {
-    return this.config.get<string>('OTP_PEPPER') ?? this.config.getOrThrow<string>('JWT_SECRET');
   }
 
   private async upsertVerifiedUser(channel: OtpChannel, identifier: string): Promise<User> {
