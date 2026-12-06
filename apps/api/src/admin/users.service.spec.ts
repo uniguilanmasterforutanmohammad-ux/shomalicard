@@ -33,6 +33,10 @@ function createService() {
     notification: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
     verificationRequest: { findMany: vi.fn().mockResolvedValue([]) },
     inquiryResult: { findMany: vi.fn().mockResolvedValue([]) },
+    wallet: { findUnique: vi.fn().mockResolvedValue(null) },
+    walletTransaction: { findMany: vi.fn().mockResolvedValue([]) },
+    userPhone: { findMany: vi.fn().mockResolvedValue([]) },
+    userBankCard: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
   };
   const notifications = { notify: vi.fn(), notifyAdmins: vi.fn() };

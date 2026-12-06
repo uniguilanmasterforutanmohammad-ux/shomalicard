@@ -158,6 +158,10 @@ export class UsersService {
       activeBoosts,
       verificationRequests,
       inquiryResults,
+      wallet,
+      walletTransactions,
+      phones,
+      bankCards,
     ] = await Promise.all([
       this.prisma.business.findMany({
         where: { ownerId: userId },
@@ -340,6 +344,44 @@ export class UsersService {
           inquiryService: { select: { title: true } },
         },
       }),
+      this.prisma.wallet.findUnique({
+        where: { userId },
+        select: { balanceToman: true, updatedAt: true },
+      }),
+      this.prisma.walletTransaction.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          type: true,
+          amountToman: true,
+          balanceAfterToman: true,
+          description: true,
+          paymentId: true,
+          referenceType: true,
+          referenceId: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.userPhone.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, phone: true, label: true, verifiedAt: true, createdAt: true },
+      }),
+      this.prisma.userBankCard.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          cardNumber: true,
+          bankName: true,
+          holderName: true,
+          sheba: true,
+          verifiedAt: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
     return {
@@ -362,6 +404,9 @@ export class UsersService {
         sessions: _count.refreshSessions,
         verificationRequests: _count.verificationRequests,
         inquiryResults: _count.inquiryResults,
+        walletBalanceToman: wallet?.balanceToman ?? 0,
+        phones: phones.length,
+        bankCards: bankCards.length,
         lastLoginAt: sessions[0]?.createdAt ?? null,
       },
       businesses,
@@ -379,6 +424,13 @@ export class UsersService {
       notifications,
       verificationRequests,
       inquiryResults,
+      wallet: {
+        balanceToman: wallet?.balanceToman ?? 0,
+        updatedAt: wallet?.updatedAt ?? null,
+        transactions: walletTransactions,
+      },
+      phones,
+      bankCards,
     };
   }
 

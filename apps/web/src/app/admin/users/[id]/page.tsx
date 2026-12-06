@@ -11,12 +11,14 @@ import {
   BriefcaseBusiness,
   CreditCard,
   MessageSquare,
+  Phone,
   ReceiptText,
   ShieldCheck,
   Star,
   Ticket,
   UserCheck,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
@@ -92,6 +94,13 @@ const USAGE_LABELS: Record<string, string> = {
   SMS_OTP: 'کد پیامکی',
   EMAIL_OTP: 'کد ایمیلی',
 };
+
+const WALLET_TX_LABELS = {
+  TOPUP: 'شارژ کیف پول',
+  PAYMENT: 'پرداخت از کیف پول',
+  REFUND: 'بازگشت وجه',
+  ADJUSTMENT: 'تعدیل موجودی',
+} as const;
 
 const VERIFICATION_TYPE_LABELS = {
   WHITE_TICK: 'تیک سفید',
@@ -322,7 +331,117 @@ export default function AdminUserDetailPage() {
               value={faNumber(data.stats.verificationRequests)}
               hint={`${faNumber(data.stats.inquiryResults)} نتیجه استعلام`}
             />
+            <Stat
+              label="موجودی کیف پول"
+              value={formatToman(data.wallet.balanceToman)}
+              hint={`${faNumber(data.wallet.transactions.length)} تراکنش اخیر`}
+            />
+            <Stat
+              label="شماره‌های تأییدشده"
+              value={faNumber(data.phones.length)}
+              hint="ثبت‌شده در پروفایل"
+            />
+            <Stat
+              label="کارت‌های بانکی"
+              value={faNumber(data.bankCards.length)}
+              hint="ثبت‌شده در پروفایل"
+            />
           </div>
+
+          <Section icon={<Wallet className="size-4" aria-hidden />} title="کیف پول">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-secondary/30 px-4 py-3">
+              <span className="text-sm text-muted-foreground">موجودی فعلی</span>
+              <span className="text-lg font-bold">{formatToman(data.wallet.balanceToman)}</span>
+            </div>
+            {data.wallet.transactions.length === 0 ? (
+              <EmptyState icon={Wallet} title="تراکنشی برای کیف پول ثبت نشده است." />
+            ) : (
+              <ul className="divide-y divide-border">
+                {data.wallet.transactions.map((tx) => (
+                  <li
+                    key={tx.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{WALLET_TX_LABELS[tx.type]}</span>
+                        <Badge
+                          className={`rounded-full px-2 py-0.5 ${
+                            tx.amountToman >= 0
+                              ? 'bg-success/10 text-success'
+                              : 'bg-destructive/10 text-destructive'
+                          }`}
+                          dir="ltr"
+                        >
+                          {tx.amountToman >= 0 ? '+' : '−'}
+                          {formatToman(Math.abs(tx.amountToman))}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(tx.createdAt).toLocaleString('fa-IR')}
+                        {tx.description ? ` · ${tx.description}` : ''}
+                      </p>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      مانده: {formatToman(tx.balanceAfterToman)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section icon={<Phone className="size-4" aria-hidden />} title="شماره‌های تأییدشده">
+            {data.phones.length === 0 ? (
+              <EmptyState icon={Phone} title="شماره‌ای در پروفایل ثبت نشده است." />
+            ) : (
+              <ul className="divide-y divide-border">
+                {data.phones.map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <span className="font-semibold" dir="ltr">
+                      {row.phone}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {row.label ? `${row.label} · ` : ''}
+                      تأیید {new Date(row.verifiedAt).toLocaleDateString('fa-IR')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section icon={<CreditCard className="size-4" aria-hidden />} title="کارت‌های بانکی">
+            {data.bankCards.length === 0 ? (
+              <EmptyState icon={CreditCard} title="کارتی در پروفایل ثبت نشده است." />
+            ) : (
+              <ul className="divide-y divide-border">
+                {data.bankCards.map((card) => (
+                  <li key={card.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold" dir="ltr">
+                        {card.cardNumber}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        تأیید {new Date(card.verifiedAt).toLocaleDateString('fa-IR')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {[card.bankName, card.holderName].filter(Boolean).join(' · ') || '—'}
+                    </p>
+                    {card.sheba ? (
+                      <p className="text-xs text-muted-foreground" dir="ltr">
+                        {card.sheba}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
 
           <Section icon={<BriefcaseBusiness className="size-4" aria-hidden />} title="کسب‌وکارها">
             {data.businesses.length === 0 ? (

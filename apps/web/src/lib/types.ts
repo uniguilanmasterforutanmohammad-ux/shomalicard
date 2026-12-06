@@ -765,6 +765,9 @@ export interface AdminUserDetail {
     sessions: number;
     verificationRequests: number;
     inquiryResults: number;
+    walletBalanceToman: number;
+    phones: number;
+    bankCards: number;
     lastLoginAt: string | null;
   };
   businesses: {
@@ -882,6 +885,37 @@ export interface AdminUserDetail {
     createdAt: string;
     inquiryService: { title: string };
   }[];
+  wallet: {
+    balanceToman: number;
+    updatedAt: string | null;
+    transactions: {
+      id: string;
+      type: WalletTransactionType;
+      amountToman: number;
+      balanceAfterToman: number;
+      description: string | null;
+      paymentId: string | null;
+      referenceType: string | null;
+      referenceId: string | null;
+      createdAt: string;
+    }[];
+  };
+  phones: {
+    id: string;
+    phone: string;
+    label: string | null;
+    verifiedAt: string;
+    createdAt: string;
+  }[];
+  bankCards: {
+    id: string;
+    cardNumber: string;
+    bankName: string | null;
+    holderName: string | null;
+    sheba: string | null;
+    verifiedAt: string;
+    createdAt: string;
+  }[];
 }
 
 export interface AdminBusinessSummary {
@@ -913,7 +947,27 @@ export interface AdminBusinessList {
 }
 
 export interface AdminBusinessDetail extends BusinessDetail {
-  owner: { id: string; displayName: string | null; phone: string | null; email: string | null };
+  owner: {
+    id: string;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+    wallet: { balanceToman: number } | null;
+    phones: {
+      id: string;
+      phone: string;
+      label: string | null;
+      verifiedAt: string;
+    }[];
+    bankCards: {
+      id: string;
+      cardNumber: string;
+      bankName: string | null;
+      holderName: string | null;
+      sheba: string | null;
+      verifiedAt: string;
+    }[];
+  };
 }
 
 export interface BoostSettings {

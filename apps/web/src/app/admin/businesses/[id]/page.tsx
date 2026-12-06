@@ -7,9 +7,11 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   CheckCircle2,
+  CreditCard,
   ExternalLink,
   ImageIcon,
   Link2,
+  Phone,
   ShieldAlert,
   Sparkles,
   UserRound,
@@ -18,7 +20,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
 import type { AdminBusinessDetail, BusinessStatus } from '@/lib/types';
-import { faNumber } from '@/lib/utils';
+import { faNumber, formatToman } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
@@ -271,6 +273,78 @@ export default function AdminBusinessDetailPage() {
             ) : (
               <EmptyState icon={UserRound} title="کارت ویزیتی ثبت نشده است." />
             )}
+          </Section>
+
+          <Section
+            icon={<Phone className="size-4" aria-hidden />}
+            title="شماره‌ها و کارت‌های کاربر"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-secondary/30 px-4 py-3">
+              <span className="text-sm text-muted-foreground">موجودی کیف پول کاربر</span>
+              <span className="font-bold">
+                {formatToman(business.owner.wallet?.balanceToman ?? 0)}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-sm font-semibold">
+                <Phone className="size-4 text-brand" aria-hidden />
+                شماره‌های تأییدشده پروفایل
+              </p>
+              {business.owner.phones.length === 0 ? (
+                <p className="text-xs text-muted-foreground">شماره‌ای در پروفایل ثبت نشده است.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {business.owner.phones.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                    >
+                      <span className="font-medium" dir="ltr">
+                        {row.phone}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {row.label ? `${row.label} · ` : ''}
+                        تأیید {new Date(row.verifiedAt).toLocaleDateString('fa-IR')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-sm font-semibold">
+                <CreditCard className="size-4 text-brand" aria-hidden />
+                کارت‌های بانکی تأییدشده پروفایل
+              </p>
+              {business.owner.bankCards.length === 0 ? (
+                <p className="text-xs text-muted-foreground">کارتی در پروفایل ثبت نشده است.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {business.owner.bankCards.map((card) => (
+                    <li key={card.id} className="space-y-1 py-2 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium" dir="ltr">
+                          {card.cardNumber}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          تأیید {new Date(card.verifiedAt).toLocaleDateString('fa-IR')}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {[card.bankName, card.holderName].filter(Boolean).join(' · ') || '—'}
+                      </p>
+                      {card.sheba ? (
+                        <p className="text-xs text-muted-foreground" dir="ltr">
+                          {card.sheba}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </Section>
 
           <Section icon={<Link2 className="size-4" aria-hidden />} title="بیولینک">

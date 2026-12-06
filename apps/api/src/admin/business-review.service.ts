@@ -93,7 +93,30 @@ export class BusinessReviewService {
       where: { id },
       include: {
         ...businessDetailInclude,
-        owner: { select: { id: true, displayName: true, phone: true, email: true } },
+        owner: {
+          select: {
+            id: true,
+            displayName: true,
+            phone: true,
+            email: true,
+            wallet: { select: { balanceToman: true } },
+            phones: {
+              orderBy: { createdAt: 'desc' },
+              select: { id: true, phone: true, label: true, verifiedAt: true },
+            },
+            bankCards: {
+              orderBy: { createdAt: 'desc' },
+              select: {
+                id: true,
+                cardNumber: true,
+                bankName: true,
+                holderName: true,
+                sheba: true,
+                verifiedAt: true,
+              },
+            },
+          },
+        },
       },
     });
     if (!business) {
