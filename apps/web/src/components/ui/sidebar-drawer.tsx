@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export interface SidebarDrawerProps {
@@ -78,7 +79,7 @@ export function SidebarDrawer({
     >
       <div
         className={cn(
-          'absolute inset-0 bg-foreground/40 transition-opacity duration-(--motion)',
+          'absolute inset-0 bg-overlay transition-opacity duration-(--motion)',
           open ? 'opacity-100' : 'opacity-0',
         )}
         onClick={() => onOpenChange(false)}
@@ -91,21 +92,22 @@ export function SidebarDrawer({
         aria-modal="true"
         aria-label={label}
         className={cn(
-          'absolute inset-y-0 start-0 flex w-[85%] max-w-xs flex-col border-e border-border bg-background shadow-overlay outline-none transition-transform duration-(--motion) ease-motion',
+          'absolute inset-y-0 start-0 flex w-5/6 max-w-xs flex-col border-e border-border bg-background shadow-overlay outline-none transition-transform duration-(--motion) ease-motion',
           open ? 'translate-x-0' : 'translate-x-full',
           className,
         )}
       >
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
           {header ?? <span className="text-sm font-semibold">{label}</span>}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => onOpenChange(false)}
             aria-label="بستن منو"
-            className="flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="text-muted-foreground"
           >
-            <X className="size-5" aria-hidden="true" />
-          </button>
+            <X aria-hidden="true" />
+          </Button>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3" aria-label={label}>
           {children}
