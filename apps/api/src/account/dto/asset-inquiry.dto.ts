@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class AddPhoneDto {
   @ApiProperty({ example: '09123456789' })
@@ -7,6 +7,10 @@ export class AddPhoneDto {
   @MinLength(10)
   @MaxLength(20)
   phone!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  useWallet?: boolean;
 }
 
 export class AddBankCardDto {
@@ -15,4 +19,8 @@ export class AddBankCardDto {
   @MinLength(16)
   @MaxLength(30)
   cardNumber!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  useWallet?: boolean;
 }

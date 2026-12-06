@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Stepper } from '@/components/ui/stepper';
 import { WheelDatePicker } from '@/components/ui/wheel-date-picker';
 import { PaymentReceipt } from '@/components/payment-receipt';
+import { PaymentMethods, type PaymentMethod } from '@/components/payment-methods';
 import { toGregorian, toJalali } from '@/lib/jalali';
 import { useSession } from '@/lib/use-session';
 import type {
@@ -135,6 +136,8 @@ export function VerificationFlow({
   const [checkingOut, setCheckingOut] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [safeReturn, setSafeReturn] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<{ balanceToman: number; enabled: boolean } | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('wallet');
 
   const returnKey = `shomalicard:verification-return:${initial.id}`;
 
@@ -173,6 +176,23 @@ export function VerificationFlow({
   }, [safeReturn, request.status, returnKey, router]);
 
   const accountPhone = session.status === 'ready' ? session.user.phone : null;
+
+  useEffect(() => {
+    if (session.status !== 'ready') return;
+    let cancelled = false;
+    api
+      .walletOverview()
+      .then((data) => {
+        if (!cancelled) {
+          setWallet({ balanceToman: data.balanceToman, enabled: data.settings.enabled });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [session.status]);
+
   const fields = useMemo(() => mergeFields(request.steps), [request.steps]);
   const completedSteps = request.steps.filter((step) => step.input !== null).length;
 
@@ -211,7 +231,7 @@ export function VerificationFlow({
     setCheckingOut(true);
     setError(null);
     try {
-      const result = await api.checkoutVerification(request.id);
+      const result = await api.checkoutVerification(request.id, method === 'wallet');
       if ('applied' in result && result.applied) {
         await refresh();
       } else if ('gatewayUrl' in result) {
@@ -235,7 +255,7 @@ export function VerificationFlow({
     setRetrying(true);
     setError(null);
     try {
-      const result = await api.retryVerification(request.id);
+      const result = await api.retryVerification(request.id, method === 'wallet');
       if ('applied' in result && result.applied) {
         await refresh();
       } else if ('gatewayUrl' in result) {
@@ -351,6 +371,13 @@ export function VerificationFlow({
               <Money amount={total} />
             </span>
           </div>
+          <PaymentMethods
+            amountToman={total}
+            walletBalance={wallet?.balanceToman ?? 0}
+            walletEnabled={wallet?.enabled ?? false}
+            value={method}
+            onChange={setMethod}
+          />
           <Button onClick={checkout} disabled={checkingOut} className="w-full">
             {checkingOut ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
             پرداخت و انجام استعلام‌ها
@@ -389,6 +416,15 @@ export function VerificationFlow({
                     تلاش مجدد باقی‌مانده: {faNumber(request.retriesRemaining)} از{' '}
                     {faNumber(request.maxRetries)}
                   </p>
+                  {request.retry.kind !== 'FREE' ? (
+                    <PaymentMethods
+                      amountToman={request.retry.amountToman}
+                      walletBalance={wallet?.balanceToman ?? 0}
+                      walletEnabled={wallet?.enabled ?? false}
+                      value={method}
+                      onChange={setMethod}
+                    />
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     <Button onClick={retry} disabled={retrying}>
                       {retrying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}

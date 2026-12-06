@@ -225,7 +225,7 @@ export class VerificationService {
     return this.getMine(userId, requestId);
   }
 
-  async checkout(userId: string, requestId: string) {
+  async checkout(userId: string, requestId: string, useWallet?: boolean) {
     const request = await this.requireOwned(userId, requestId);
     if (request.status === 'DRAFT' || request.status === 'AWAITING_PAYMENT') {
       const resume = await this.findResumeTarget(userId, request.type);
@@ -278,6 +278,7 @@ export class VerificationService {
       userId,
       requestId,
       amountToman: totalToman,
+      useWallet,
       returnPath: `/dashboard/verifications/${requestId}`,
       description: `احراز هویت ${TYPE_LABELS[request.type]}`,
     });
@@ -288,7 +289,7 @@ export class VerificationService {
    * are retried for free; rejected data (mismatch) requires paying for the
    * remaining steps again.
    */
-  async retry(userId: string, requestId: string) {
+  async retry(userId: string, requestId: string, useWallet?: boolean) {
     const request = await this.requireOwned(userId, requestId);
     if (request.status !== 'FAILED') {
       throw new ConflictException({
@@ -324,6 +325,7 @@ export class VerificationService {
       userId,
       requestId,
       amountToman,
+      useWallet,
       returnPath: `/dashboard/verifications/${requestId}`,
       description: `تلاش مجدد احراز هویت ${TYPE_LABELS[request.type]}`,
     });

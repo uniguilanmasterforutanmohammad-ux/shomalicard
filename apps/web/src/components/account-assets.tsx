@@ -7,6 +7,7 @@ import { formatToman } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PaymentMethods, type PaymentMethod } from '@/components/payment-methods';
 import type {
   AccountAssetPrices,
   AccountAssets,
@@ -21,6 +22,7 @@ export function useAccountAssets() {
   const [prices, setPrices] = useState<AccountAssetPrices | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [wallet, setWallet] = useState<{ balanceToman: number; enabled: boolean } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -42,12 +44,27 @@ export function useAccountAssets() {
   }, [refresh]);
 
   useEffect(() => {
+    let cancelled = false;
+    api
+      .walletOverview()
+      .then((data) => {
+        if (!cancelled) {
+          setWallet({ balanceToman: data.balanceToman, enabled: data.settings.enabled });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [refresh]);
 
-  return { assets, prices, error, loading, refresh };
+  return { assets, prices, error, loading, refresh, wallet };
 }
 
 const INQUIRY_TERMINAL = new Set(['COMPLETED', 'FAILED']);
@@ -101,7 +118,7 @@ async function beginCheckout(
 function priceLabel(price: number | null | undefined): string {
   if (price === null || price === undefined) return 'هزینه استعلام نامشخص است';
   if (price <= 0) return 'بدون هزینه';
-  return `هزینه استعلام: ${formatToman(price)} تومان`;
+  return `هزینه استعلام: ${formatToman(price)}`;
 }
 
 export function PhoneAssets({
@@ -111,13 +128,14 @@ export function PhoneAssets({
   primaryPhone?: string | null;
   newTab?: boolean;
 }) {
-  const { assets, prices, error, loading, refresh } = useAccountAssets();
+  const { assets, prices, error, loading, refresh, wallet } = useAccountAssets();
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [polling, setPolling] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('wallet');
   const stopRef = useRef(false);
 
   async function finishInquiry(record: AssetInquiryRecord | null) {
@@ -144,7 +162,7 @@ export function PhoneAssets({
     setFormError(null);
     setMessage(null);
     try {
-      const result = await api.addAccountPhone(phone);
+      const result = await api.addAccountPhone(phone, method === 'wallet');
       if (result.applied) {
         tab?.close();
         if (result.inquiryId) {
@@ -235,6 +253,15 @@ export function PhoneAssets({
             />
           </label>
           <p className="text-xs text-muted-foreground">{priceLabel(prices?.phone)}</p>
+          {(prices?.phone ?? 0) > 0 ? (
+            <PaymentMethods
+              amountToman={prices?.phone ?? 0}
+              walletBalance={wallet?.balanceToman ?? 0}
+              walletEnabled={wallet?.enabled ?? false}
+              value={method}
+              onChange={setMethod}
+            />
+          ) : null}
           <Button size="sm" onClick={submit} disabled={busy || phone.trim().length < 10}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
             ثبت و استعلام
@@ -310,13 +337,14 @@ export function BankCardAssets({
   enabled?: boolean;
   onEnabledChange?: (value: boolean) => void;
 }) {
-  const { assets, prices, error, loading, refresh } = useAccountAssets();
+  const { assets, prices, error, loading, refresh, wallet } = useAccountAssets();
   const [open, setOpen] = useState(false);
   const [cardNumber, setCardNumber] = useState('');
   const [busy, setBusy] = useState(false);
   const [polling, setPolling] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('wallet');
   const stopRef = useRef(false);
 
   async function finishInquiry(record: AssetInquiryRecord | null) {
@@ -346,7 +374,7 @@ export function BankCardAssets({
     setFormError(null);
     setMessage(null);
     try {
-      const result = await api.addAccountBankCard(cardNumber);
+      const result = await api.addAccountBankCard(cardNumber, method === 'wallet');
       if (result.applied) {
         tab?.close();
         if (result.inquiryId) {
@@ -510,6 +538,15 @@ export function BankCardAssets({
                 />
               </label>
               <p className="text-xs text-muted-foreground">{priceLabel(prices?.bankCard)}</p>
+              {(prices?.bankCard ?? 0) > 0 ? (
+                <PaymentMethods
+                  amountToman={prices?.bankCard ?? 0}
+                  walletBalance={wallet?.balanceToman ?? 0}
+                  walletEnabled={wallet?.enabled ?? false}
+                  value={method}
+                  onChange={setMethod}
+                />
+              ) : null}
               <Button
                 size="sm"
                 onClick={submit}

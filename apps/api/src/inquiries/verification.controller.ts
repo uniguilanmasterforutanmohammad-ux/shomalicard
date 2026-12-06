@@ -2,7 +2,11 @@ import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
-import { StartVerificationDto, SubmitVerificationStepDto } from './dto/verification.dto';
+import {
+  CheckoutVerificationDto,
+  StartVerificationDto,
+  SubmitVerificationStepDto,
+} from './dto/verification.dto';
 import { VerificationService } from './verification.service';
 
 @ApiTags('verifications')
@@ -78,14 +82,22 @@ export class VerificationController {
   @ApiBearerAuth()
   @Post(':id/checkout')
   @ApiOperation({ summary: 'Create the verification invoice/payment' })
-  checkout(@CurrentUser('id') userId: string, @Param('id') id: string) {
-    return this.verifications.checkout(userId, id);
+  checkout(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CheckoutVerificationDto,
+  ) {
+    return this.verifications.checkout(userId, id, dto.useWallet);
   }
 
   @ApiBearerAuth()
   @Post(':id/retry')
   @ApiOperation({ summary: 'Retry a failed verification (free for technical errors)' })
-  retry(@CurrentUser('id') userId: string, @Param('id') id: string) {
-    return this.verifications.retry(userId, id);
+  retry(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CheckoutVerificationDto,
+  ) {
+    return this.verifications.retry(userId, id, dto.useWallet);
   }
 }

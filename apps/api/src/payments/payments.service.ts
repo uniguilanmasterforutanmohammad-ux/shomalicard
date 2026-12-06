@@ -173,12 +173,14 @@ export class PaymentsService {
     amountToman: number;
     returnPath: string;
     description: string;
+    useWallet?: boolean;
   }): Promise<CheckoutResult> {
     return this.startPayment({
       userId: input.userId,
       purpose: 'VERIFICATION',
       amountToman: input.amountToman,
       verificationRequestId: input.requestId,
+      useWallet: input.useWallet,
       returnPath: input.returnPath,
       description: input.description,
     });
@@ -190,12 +192,14 @@ export class PaymentsService {
     amountToman: number;
     returnPath: string;
     description: string;
+    useWallet?: boolean;
   }): Promise<CheckoutResult> {
     return this.startPayment({
       userId: input.userId,
       purpose: 'ASSET_INQUIRY',
       amountToman: input.amountToman,
       assetInquiryId: input.inquiryId,
+      useWallet: input.useWallet,
       returnPath: input.returnPath,
       description: input.description,
     });

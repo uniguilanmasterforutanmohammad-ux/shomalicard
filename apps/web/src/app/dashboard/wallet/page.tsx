@@ -5,7 +5,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, ArrowDownLeft, Wallet as WalletIcon } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/use-session';
-import { formatToman } from '@/lib/utils';
+import { en, formatToman } from '@/lib/utils';
 import type { WalletOverview, WalletTransaction, WalletTransactionType } from '@/lib/types';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -52,7 +52,7 @@ export default function WalletPage() {
 
   async function topup(event: FormEvent) {
     event.preventDefault();
-    const value = Number(amount);
+    const value = Number(en(amount));
     if (!Number.isInteger(value) || value <= 0) {
       setError('مبلغ شارژ را به‌درستی وارد کنید.');
       return;
@@ -135,7 +135,6 @@ export default function WalletPage() {
               </div>
               <p className="text-3xl font-black tracking-tight">
                 {formatToman(overview.balanceToman)}
-                <span className="ms-1 text-sm font-medium text-muted-foreground">تومان</span>
               </p>
               {settings ? (
                 <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -154,7 +153,7 @@ export default function WalletPage() {
               {settings && !settings.enabled ? (
                 <Alert variant="warning" title="کیف پول موقتاً غیرفعال است" />
               ) : (
-                <form onSubmit={topup} className="space-y-3">
+                <form onSubmit={topup} noValidate className="space-y-3">
                   <Input
                     type="number"
                     inputMode="numeric"
@@ -170,7 +169,7 @@ export default function WalletPage() {
                   {settings ? (
                     <p className="text-xs text-muted-foreground">
                       مبلغ واریز باید بین {formatToman(settings.minTopupToman)} و{' '}
-                      {formatToman(settings.maxBalanceToman)} تومان باشد.
+                      {formatToman(settings.maxBalanceToman)} باشد.
                     </p>
                   ) : null}
                 </form>

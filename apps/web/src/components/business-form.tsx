@@ -1,10 +1,13 @@
 'use client';
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { ApiError } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { api, ApiError } from '@/lib/api';
 import { linkTypeMeta } from '@/lib/link-types';
 import { useSession } from '@/lib/use-session';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import type {
   BusinessDetail,
   BusinessInput,
@@ -74,14 +77,16 @@ function readNewDraft(): FormState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<FormState>;
     if (!parsed || typeof parsed.name !== 'string') return null;
-    // Move any draft saved by older builds from sessionStorage to localStorage.
-    window.localStorage.setItem(NEW_DRAFT_KEY, raw);
-    window.sessionStorage.removeItem(NEW_DRAFT_KEY);
-    return {
+    const draft: FormState = {
       ...toFormState(null),
       ...parsed,
       links: Array.isArray(parsed.links) ? parsed.links : [],
     };
+    if (isFormEmpty(draft)) return null;
+    // Move any draft saved by older builds from sessionStorage to localStorage.
+    window.localStorage.setItem(NEW_DRAFT_KEY, raw);
+    window.sessionStorage.removeItem(NEW_DRAFT_KEY);
+    return draft;
   } catch {
     return null;
   }
@@ -89,10 +94,36 @@ function readNewDraft(): FormState | null {
 
 function writeNewDraft(form: FormState) {
   try {
+    if (isFormEmpty(form)) {
+      window.localStorage.removeItem(NEW_DRAFT_KEY);
+      return;
+    }
     window.localStorage.setItem(NEW_DRAFT_KEY, JSON.stringify(form));
   } catch {
     // ignore storage errors (private mode, quota)
   }
+}
+
+function isFormEmpty(form: FormState): boolean {
+  const textFields: (keyof FormState)[] = [
+    'name',
+    'tagline',
+    'description',
+    'citySlug',
+    'categorySlug',
+    'headline',
+    'whatsapp',
+    'website',
+    'email',
+    'address',
+    'bioTitle',
+    'bio',
+    'profileHeadline',
+    'profileAbout',
+  ];
+  return (
+    textFields.every((key) => String(form[key] ?? '').trim() === '') && form.links.length === 0
+  );
 }
 
 function clearNewDraft() {
@@ -127,6 +158,7 @@ export function BusinessForm({
   onSubmit,
   allowedLinkTypes = null,
 }: Props) {
+  const router = useRouter();
   const session = useSession();
   const userPhone = session.status === 'ready' ? session.user.phone : null;
   const initialCard = initial?.card?.bankCardNumber
@@ -145,20 +177,73 @@ export function BusinessForm({
     initialCard ? 'current' : null,
   );
   const [selectedCard, setSelectedCard] = useState<typeof initialCard>(initialCard);
+  const [pendingDraft, setPendingDraft] = useState<FormState | null>(null);
+  const [draftResolved, setDraftResolved] = useState(false);
+  const [walletPromptOpen, setWalletPromptOpen] = useState(false);
+  const [walletEnabled, setWalletEnabled] = useState<boolean | null>(null);
 
   const draftLoaded = useRef(false);
+  const walletPromptShown = useRef(false);
+
   useEffect(() => {
     if (initial) return;
     if (!draftLoaded.current) {
       draftLoaded.current = true;
       const draft = readNewDraft();
       if (draft) {
-        setForm(draft);
+        setPendingDraft(draft);
         return;
       }
+      setDraftResolved(true);
     }
+  }, [initial]);
+
+  useEffect(() => {
+    if (initial || !draftResolved) return;
     writeNewDraft(form);
-  }, [form, initial]);
+  }, [form, initial, draftResolved]);
+
+  useEffect(() => {
+    if (initial) return;
+    let cancelled = false;
+    api
+      .walletOverview()
+      .then((data) => {
+        if (!cancelled) setWalletEnabled(data.settings.enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setWalletEnabled(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initial]);
+
+  useEffect(() => {
+    if (
+      initial ||
+      !draftResolved ||
+      walletEnabled === null ||
+      walletEnabled === false ||
+      walletPromptShown.current
+    )
+      return;
+    walletPromptShown.current = true;
+    setWalletPromptOpen(true);
+  }, [initial, draftResolved, walletEnabled]);
+
+  function acceptDraft() {
+    if (!pendingDraft) return;
+    setForm(pendingDraft);
+    setPendingDraft(null);
+    setDraftResolved(true);
+  }
+
+  function dismissDraft() {
+    clearNewDraft();
+    setPendingDraft(null);
+    setDraftResolved(true);
+  }
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -279,6 +364,47 @@ export function BusinessForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      <Dialog
+        open={pendingDraft !== null}
+        onOpenChange={() => undefined}
+        role="alertdialog"
+        title="بازیابی پیش‌نویس قبلی"
+        description="اطلاعاتی از این فرم در مرورگر شما ذخیره شده است. آیا می‌خواهید این مقادیر در فرم جای‌گذاری شوند؟"
+        footer={
+          <>
+            <Button type="button" onClick={acceptDraft}>
+              بله، جای‌گذاری کن
+            </Button>
+            <Button type="button" variant="outline" onClick={dismissDraft}>
+              خیر، از نو شروع کن
+            </Button>
+          </>
+        }
+      />
+
+      <Dialog
+        open={walletPromptOpen}
+        onOpenChange={setWalletPromptOpen}
+        title="شارژ کیف پول"
+        description="برای پرداخت آسان‌تر، قبل از شروع در صورت تمایل کیف پول خود را شارژ کنید."
+        footer={
+          <>
+            <Button
+              type="button"
+              onClick={() => {
+                setWalletPromptOpen(false);
+                router.push('/dashboard/wallet');
+              }}
+            >
+              شارژ کیف پول
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setWalletPromptOpen(false)}>
+              ادامه بدون شارژ
+            </Button>
+          </>
+        }
+      />
+
       <section className="card-surface space-y-4 p-5">
         <SectionTitle title="اطلاعات کسب‌وکار" note="نام و مشخصات اصلی" />
         <div className="grid gap-4 sm:grid-cols-2">

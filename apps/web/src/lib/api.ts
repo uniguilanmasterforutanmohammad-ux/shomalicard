@@ -863,16 +863,16 @@ export const api = {
   accountAssetPrices() {
     return request<AccountAssetPrices>('/account/assets/prices');
   },
-  addAccountPhone(phone: string) {
+  addAccountPhone(phone: string, useWallet?: boolean) {
     return request<CheckoutResult>('/account/assets/phone', {
       method: 'POST',
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify({ phone, ...(useWallet === undefined ? {} : { useWallet }) }),
     });
   },
-  addAccountBankCard(cardNumber: string) {
+  addAccountBankCard(cardNumber: string, useWallet?: boolean) {
     return request<CheckoutResult>('/account/assets/bank-card', {
       method: 'POST',
-      body: JSON.stringify({ cardNumber }),
+      body: JSON.stringify({ cardNumber, ...(useWallet === undefined ? {} : { useWallet }) }),
     });
   },
   assetInquiry(id: string) {
@@ -899,16 +899,16 @@ export const api = {
       body: JSON.stringify({ input }),
     });
   },
-  checkoutVerification(id: string) {
+  checkoutVerification(id: string, useWallet?: boolean) {
     return request<CheckoutResult>(`/verifications/${id}/checkout`, {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(useWallet === undefined ? {} : { useWallet }),
     });
   },
-  retryVerification(id: string) {
+  retryVerification(id: string, useWallet?: boolean) {
     return request<CheckoutResult>(`/verifications/${id}/retry`, {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(useWallet === undefined ? {} : { useWallet }),
     });
   },
   adminInquiryServices() {

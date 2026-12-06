@@ -212,8 +212,8 @@ export default function AdminWalletPage() {
         )}
         {settings ? (
           <p className="text-xs text-muted-foreground">
-            حداقل واریز فعلی: {formatToman(settings.minTopupToman)} تومان · حداکثر موجودی:{' '}
-            {formatToman(settings.maxBalanceToman)} تومان
+            حداقل واریز فعلی: {formatToman(settings.minTopupToman)} · حداکثر موجودی:{' '}
+            {formatToman(settings.maxBalanceToman)}
           </p>
         ) : null}
       </Card>
@@ -269,7 +269,7 @@ export default function AdminWalletPage() {
                     </p>
                   </div>
                   <div className="text-end">
-                    <p className="text-sm font-bold">{formatToman(account.balanceToman)} تومان</p>
+                    <p className="text-sm font-bold">{formatToman(account.balanceToman)}</p>
                     <p className="text-xs text-muted-foreground">
                       {account.updatedAt
                         ? `آخرین به‌روزرسانی: ${new Date(account.updatedAt).toLocaleDateString('fa-IR')}`

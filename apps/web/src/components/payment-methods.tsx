@@ -34,9 +34,7 @@ export function PaymentMethods({
         <MethodCard
           icon={Wallet}
           title="کیف پول"
-          subtitle={
-            walletEnabled ? `موجودی: ${formatToman(walletBalance)} تومان` : 'کیف پول غیرفعال است'
-          }
+          subtitle={walletEnabled ? `موجودی: ${formatToman(walletBalance)}` : 'کیف پول غیرفعال است'}
           selected={active === 'wallet'}
           disabled={!walletAvailable}
           disabledReason={

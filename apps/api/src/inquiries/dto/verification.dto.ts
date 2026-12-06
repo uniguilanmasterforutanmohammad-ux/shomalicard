@@ -24,6 +24,12 @@ export class SubmitVerificationStepDto {
   input!: Record<string, unknown>;
 }
 
+export class CheckoutVerificationDto {
+  @IsOptional()
+  @IsBoolean()
+  useWallet?: boolean;
+}
+
 export class UpdateInquiryServiceDto {
   @IsOptional()
   @IsString()

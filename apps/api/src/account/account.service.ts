@@ -122,7 +122,7 @@ export class AccountService {
         input: { nationalId: identity.nationalCode, mobile: phone } as Prisma.InputJsonValue,
       },
     });
-    return this.startCheckout(inquiry, 'استعلام و ثبت شماره موبایل');
+    return this.startCheckout(inquiry, 'استعلام و ثبت شماره موبایل', dto.useWallet);
   }
 
   async checkoutBankCard(userId: string, dto: AddBankCardDto) {
@@ -165,10 +165,10 @@ export class AccountService {
         input: { card: cardNumber } as Prisma.InputJsonValue,
       },
     });
-    return this.startCheckout(inquiry, 'استعلام و ثبت کارت بانکی');
+    return this.startCheckout(inquiry, 'استعلام و ثبت کارت بانکی', dto.useWallet);
   }
 
-  private async startCheckout(inquiry: AssetInquiry, description: string) {
+  private async startCheckout(inquiry: AssetInquiry, description: string, useWallet?: boolean) {
     if (inquiry.priceToman <= 0) {
       await this.prisma.assetInquiry.update({
         where: { id: inquiry.id },
@@ -182,6 +182,7 @@ export class AccountService {
       userId: inquiry.userId,
       inquiryId: inquiry.id,
       amountToman: inquiry.priceToman,
+      useWallet,
       returnPath: '/dashboard/profile',
       description,
     });
