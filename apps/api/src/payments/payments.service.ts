@@ -24,8 +24,8 @@ import type { UpgradePlanDto } from '../billing/dto/upgrade-plan.dto';
 import type { PurchaseBoostDto } from '../boosts/dto/purchase-boost.dto';
 
 export type CheckoutResult =
-  | { applied: true; overview: unknown }
-  | { applied: true; boost: unknown }
+  | { applied: true; overview: unknown; inquiryId?: string }
+  | { applied: true; boost: unknown; inquiryId?: string }
   | {
       applied: false;
       paymentId: string;
@@ -430,7 +430,11 @@ export class PaymentsService {
       return null;
     }
 
-    return { applied: true, overview: null };
+    return {
+      applied: true,
+      overview: null,
+      ...(input.assetInquiryId ? { inquiryId: input.assetInquiryId } : {}),
+    };
   }
 
   private async startPayment(input: {

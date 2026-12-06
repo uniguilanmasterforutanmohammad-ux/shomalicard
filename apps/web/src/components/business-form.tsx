@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { linkTypeMeta } from '@/lib/link-types';
@@ -16,7 +16,7 @@ import type {
   UserBankCardRecord,
 } from '@/lib/types';
 import { SocialLinkPicker } from './social-link-picker';
-import { BankCardAssets, PhoneAssets } from './account-assets';
+import { BankCardAssets, PhoneAssets, useAccountAssets } from './account-assets';
 
 interface FormState {
   name: string;
@@ -25,6 +25,7 @@ interface FormState {
   citySlug: string;
   categorySlug: string;
   headline: string;
+  phone: string;
   whatsapp: string;
   website: string;
   email: string;
@@ -55,6 +56,7 @@ function toFormState(initial?: BusinessDetail | null): FormState {
     citySlug: initial?.city?.slug ?? '',
     categorySlug: initial?.category?.slug ?? '',
     headline: initial?.card?.headline ?? initial?.name ?? '',
+    phone: initial?.card?.phone ?? '',
     whatsapp: initial?.card?.whatsapp ?? '',
     website: initial?.card?.website ?? '',
     email: initial?.card?.email ?? '',
@@ -112,6 +114,7 @@ function isFormEmpty(form: FormState): boolean {
     'citySlug',
     'categorySlug',
     'headline',
+    'phone',
     'whatsapp',
     'website',
     'email',
@@ -161,6 +164,7 @@ export function BusinessForm({
   const router = useRouter();
   const session = useSession();
   const userPhone = session.status === 'ready' ? session.user.phone : null;
+  const { assets: accountAssets, refresh: refreshAccountAssets } = useAccountAssets();
   const initialCard = initial?.card?.bankCardNumber
     ? {
         cardNumber: initial.card.bankCardNumber,
@@ -181,6 +185,19 @@ export function BusinessForm({
   const [draftResolved, setDraftResolved] = useState(false);
   const [walletPromptOpen, setWalletPromptOpen] = useState(false);
   const [walletEnabled, setWalletEnabled] = useState<boolean | null>(null);
+
+  const phoneOptions = useMemo(() => {
+    const options = new Set<string>();
+    if (userPhone) options.add(userPhone);
+    if (form.phone) options.add(form.phone);
+    for (const item of accountAssets?.phones ?? []) options.add(item.phone);
+    return Array.from(options);
+  }, [userPhone, form.phone, accountAssets]);
+
+  useEffect(() => {
+    if (form.phone || !userPhone) return;
+    setForm((current) => (current.phone ? current : { ...current, phone: userPhone }));
+  }, [form.phone, userPhone]);
 
   const draftLoaded = useRef(false);
   const walletPromptShown = useRef(false);
@@ -322,7 +339,7 @@ export function BusinessForm({
       card: {
         headline: nullable(form.headline) ?? name,
         about: null,
-        phone: userPhone ?? null,
+        phone: nullable(form.phone) ?? userPhone ?? null,
         whatsapp: nullable(form.whatsapp),
         website: nullable(form.website),
         email: nullable(form.email),
@@ -483,14 +500,30 @@ export function BusinessForm({
               placeholder="کافه تخصصی قهوه"
             />
           </Field>
-          <Field label="تلفن" hint="همان شماره ورود شما">
-            <input
-              dir="ltr"
-              readOnly
-              value={userPhone ?? ''}
-              className={cn(inputClass, 'cursor-not-allowed bg-secondary')}
-              placeholder="شماره ورود شما"
-            />
+          <Field label="تلفن" hint="فقط شماره‌های تأییدشده پروفایل">
+            {phoneOptions.length > 0 ? (
+              <select
+                dir="ltr"
+                value={form.phone}
+                onChange={(event) => set('phone', event.target.value)}
+                className={inputClass}
+              >
+                <option value="">انتخاب شماره</option>
+                {phoneOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                dir="ltr"
+                readOnly
+                value={userPhone ?? ''}
+                className={cn(inputClass, 'cursor-not-allowed bg-secondary')}
+                placeholder="شماره ورود شما"
+              />
+            )}
           </Field>
           <Field label="واتساپ">
             <input
@@ -533,7 +566,13 @@ export function BusinessForm({
             placeholder="ساری، خیابان…"
           />
         </Field>
-        <PhoneAssets primaryPhone={userPhone} newTab />
+        <PhoneAssets
+          primaryPhone={userPhone}
+          onVerified={(verifiedPhone) => {
+            refreshAccountAssets();
+            if (verifiedPhone) set('phone', verifiedPhone);
+          }}
+        />
       </section>
 
       <section className="card-surface space-y-4 p-5">
@@ -571,7 +610,7 @@ export function BusinessForm({
           currentCard={initialCard}
           enabled={cardToCardEnabled}
           onEnabledChange={toggleCardToCard}
-          newTab
+          onVerified={refreshAccountAssets}
         />
       </section>
 

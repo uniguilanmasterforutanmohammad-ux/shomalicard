@@ -138,11 +138,11 @@ export class BusinessesService {
       this.resolveCategory(dto.categorySlug),
     ]);
     const slug = await this.uniqueNumericSlug();
-    const userPhone = await this.userPhone(userId);
+    const cardPhone = await this.resolveCardPhone(userId, dto.card?.phone);
     const cardInput = {
       ...(dto.card ?? {}),
       headline: dto.card?.headline?.trim() || dto.name.trim(),
-      phone: userPhone,
+      phone: cardPhone,
     };
 
     const business = await this.prisma.business.create({
@@ -186,11 +186,11 @@ export class BusinessesService {
       data.category = categoryId ? { connect: { id: categoryId } } : { disconnect: true };
     }
     if (dto.card) {
-      const userPhone = await this.userPhone(userId);
+      const cardPhone = await this.resolveCardPhone(userId, dto.card.phone);
       data.card = {
         upsert: {
-          create: this.cardData({ ...dto.card, phone: userPhone }),
-          update: this.cardData({ ...dto.card, phone: userPhone }),
+          create: this.cardData({ ...dto.card, phone: cardPhone }),
+          update: this.cardData({ ...dto.card, phone: cardPhone }),
         },
       };
     }
@@ -463,13 +463,35 @@ export class BusinessesService {
     return category.id;
   }
 
-  /** The card phone is always the owner's verified login phone, never client input. */
-  private async userPhone(userId: string): Promise<string | null> {
+  /**
+   * The card phone must be the owner's login phone or one of their verified
+   * profile phones. Anything else is rejected so biolinks only expose verified
+   * contact numbers.
+   */
+  private async resolveCardPhone(
+    userId: string,
+    requested?: string | null,
+  ): Promise<string | null> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { phone: true },
     });
-    return user?.phone ?? null;
+    const loginPhone = user?.phone ?? null;
+    const normalized = requested?.replace(/\D/g, '') ?? null;
+    if (!normalized) return loginPhone;
+    if (loginPhone && normalized === loginPhone.replace(/\D/g, '')) return loginPhone;
+
+    const verified = await this.prisma.userPhone.findFirst({
+      where: { userId, phone: normalized },
+      select: { phone: true },
+    });
+    if (!verified) {
+      throw new BadRequestException({
+        code: 'PHONE_NOT_VERIFIED',
+        message: 'این شماره در پروفایل تأییدشده شما نیست. ابتدا آن را در پروفایل تأیید کنید.',
+      });
+    }
+    return verified.phone;
   }
 
   /** Business URLs are a short, unique 5-digit number chosen by the server. */

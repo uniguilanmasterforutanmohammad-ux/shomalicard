@@ -103,12 +103,9 @@ async function beginCheckout(
     tab?.close();
     return 'done';
   }
-  if (newTab && tab) {
-    tab.location.href = result.gatewayUrl;
-    return 'redirect';
-  }
   if (newTab) {
-    window.open(result.gatewayUrl, '_blank');
+    if (tab) tab.location.href = result.gatewayUrl;
+    else window.open(result.gatewayUrl, '_blank');
     return 'redirect';
   }
   window.location.assign(result.gatewayUrl);
@@ -124,9 +121,11 @@ function priceLabel(price: number | null | undefined): string {
 export function PhoneAssets({
   primaryPhone,
   newTab = false,
+  onVerified,
 }: {
   primaryPhone?: string | null;
   newTab?: boolean;
+  onVerified?: (phone: string) => void;
 }) {
   const { assets, prices, error, loading, refresh, wallet } = useAccountAssets();
   const [open, setOpen] = useState(false);
@@ -146,7 +145,21 @@ export function PhoneAssets({
       return;
     }
     if (record.status === 'COMPLETED') {
-      await refresh();
+      const normalized = phone.replace(/\D/g, '');
+      let next = await refresh();
+      let found = next?.phones.some((item) => item.phone === normalized) ?? false;
+      if (!found) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        next = await refresh();
+        found = next?.phones.some((item) => item.phone === normalized) ?? false;
+      }
+      if (!found) {
+        setFormError(
+          'شماره در استعلام تأیید شد اما در پروفایل نمایش داده نشد. لطفاً صفحه را دوباره باز کنید.',
+        );
+        return;
+      }
+      onVerified?.(normalized);
       setMessage('شماره تأیید و در پروفایل شما ذخیره شد.');
       setPhone('');
       setOpen(false);
@@ -156,7 +169,7 @@ export function PhoneAssets({
   }
 
   async function submit() {
-    const tab = openPaymentTab(newTab);
+    const tab = openPaymentTab(newTab && method === 'gateway');
     stopRef.current = false;
     setBusy(true);
     setFormError(null);
@@ -172,10 +185,18 @@ export function PhoneAssets({
           await finishInquiry(record);
           return;
         }
-        await refresh();
-        setMessage('شماره تأیید و در پروفایل شما ذخیره شد.');
-        setPhone('');
-        setOpen(false);
+        const next = await refresh();
+        const normalized = phone.replace(/\D/g, '');
+        if (next?.phones.some((item) => item.phone === normalized)) {
+          onVerified?.(normalized);
+          setMessage('شماره تأیید و در پروفایل شما ذخیره شد.');
+          setPhone('');
+          setOpen(false);
+        } else {
+          setFormError(
+            'پرداخت انجام شد اما نتیجه استعلام هنوز آماده نیست. لطفاً چند لحظه بعد دوباره بررسی کنید.',
+          );
+        }
         return;
       }
       await beginCheckout(result, newTab, tab);
@@ -264,7 +285,7 @@ export function PhoneAssets({
           ) : null}
           <Button size="sm" onClick={submit} disabled={busy || phone.trim().length < 10}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            ثبت و استعلام
+            {busy ? 'در حال پرداخت و استعلام…' : 'ثبت و استعلام'}
           </Button>
         </div>
       ) : null}
@@ -273,7 +294,7 @@ export function PhoneAssets({
         <Alert variant="info" title="در حال بررسی نتیجه استعلام…">
           <span className="flex items-center gap-2">
             <Loader2 className="size-4 animate-spin" aria-hidden />
-            پس از تکمیل پرداخت در تب جدید، نتیجه به‌صورت خودکار همین‌جا نمایش داده می‌شود.
+            نتیجه استعلام به‌صورت خودکار همین‌جا نمایش داده می‌شود.
           </span>
           <Button
             size="sm"
@@ -323,6 +344,7 @@ export function BankCardAssets({
   newTab = false,
   enabled,
   onEnabledChange,
+  onVerified,
 }: {
   selectable?: boolean;
   selectedId?: string | null;
@@ -336,6 +358,7 @@ export function BankCardAssets({
   newTab?: boolean;
   enabled?: boolean;
   onEnabledChange?: (value: boolean) => void;
+  onVerified?: () => void;
 }) {
   const { assets, prices, error, loading, refresh, wallet } = useAccountAssets();
   const [open, setOpen] = useState(false);
@@ -355,10 +378,22 @@ export function BankCardAssets({
       return;
     }
     if (record.status === 'COMPLETED') {
-      const next = await refresh();
       const normalized = cardNumber.replace(/\D/g, '');
-      const created = next?.bankCards.find((card) => card.cardNumber === normalized);
-      if (selectable && created) onSelect?.(created);
+      let next = await refresh();
+      let created = next?.bankCards.find((card) => card.cardNumber === normalized);
+      if (!created) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        next = await refresh();
+        created = next?.bankCards.find((card) => card.cardNumber === normalized);
+      }
+      if (!created) {
+        setFormError(
+          'کارت در استعلام تأیید شد اما در پروفایل نمایش داده نشد. لطفاً صفحه را دوباره باز کنید.',
+        );
+        return;
+      }
+      if (selectable) onSelect?.(created);
+      onVerified?.();
       setMessage('کارت تأیید و در پروفایل شما ذخیره شد.');
       setCardNumber('');
       setOpen(false);
@@ -368,7 +403,7 @@ export function BankCardAssets({
   }
 
   async function submit() {
-    const tab = openPaymentTab(newTab);
+    const tab = openPaymentTab(newTab && method === 'gateway');
     stopRef.current = false;
     setBusy(true);
     setFormError(null);
@@ -384,10 +419,20 @@ export function BankCardAssets({
           await finishInquiry(record);
           return;
         }
-        await refresh();
-        setMessage('کارت تأیید و در پروفایل شما ذخیره شد.');
-        setCardNumber('');
-        setOpen(false);
+        const next = await refresh();
+        const normalized = cardNumber.replace(/\D/g, '');
+        const created = next?.bankCards.find((card) => card.cardNumber === normalized);
+        if (created) {
+          if (selectable) onSelect?.(created);
+          onVerified?.();
+          setMessage('کارت تأیید و در پروفایل شما ذخیره شد.');
+          setCardNumber('');
+          setOpen(false);
+        } else {
+          setFormError(
+            'پرداخت انجام شد اما نتیجه استعلام هنوز آماده نیست. لطفاً چند لحظه بعد دوباره بررسی کنید.',
+          );
+        }
         return;
       }
       await beginCheckout(result, newTab, tab);
@@ -553,7 +598,7 @@ export function BankCardAssets({
                 disabled={busy || cardNumber.replace(/\D/g, '').length !== 16}
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                ثبت و استعلام
+                {busy ? 'در حال پرداخت و استعلام…' : 'ثبت و استعلام'}
               </Button>
             </div>
           ) : null}
@@ -562,7 +607,7 @@ export function BankCardAssets({
             <Alert variant="info" title="در حال بررسی نتیجه استعلام…">
               <span className="flex items-center gap-2">
                 <Loader2 className="size-4 animate-spin" aria-hidden />
-                پس از تکمیل پرداخت در تب جدید، نتیجه به‌صورت خودکار همین‌جا نمایش داده می‌شود.
+                نتیجه استعلام به‌صورت خودکار همین‌جا نمایش داده می‌شود.
               </span>
               <Button
                 size="sm"
