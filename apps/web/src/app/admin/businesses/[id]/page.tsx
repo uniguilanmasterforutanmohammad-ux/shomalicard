@@ -11,6 +11,7 @@ import {
   ImageIcon,
   Link2,
   ShieldAlert,
+  Sparkles,
   UserRound,
   XCircle,
 } from 'lucide-react';
@@ -287,6 +288,34 @@ export default function AdminBusinessDetailPage() {
               </>
             ) : (
               <EmptyState icon={Link2} title="بیولینکی ثبت نشده است." />
+            )}
+          </Section>
+
+          <Section icon={<Sparkles className="size-4" aria-hidden />} title="صفحه اختصاصی">
+            {business.profile ? (
+              <>
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  <Info label="تیتر صفحه" value={business.profile.headline ?? '—'} />
+                  <Info
+                    label="نمایش گالری"
+                    value={business.profile.galleryEnabled ? 'فعال' : 'غیرفعال'}
+                  />
+                  <Info
+                    label="نمایش نظرات"
+                    value={business.profile.reviewsEnabled ? 'فعال' : 'غیرفعال'}
+                  />
+                  <Info
+                    label="نمایش امتیاز"
+                    value={business.profile.ratingEnabled ? 'فعال' : 'غیرفعال'}
+                  />
+                </dl>
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">درباره کسب‌وکار</p>
+                  <p className="text-sm leading-6">{business.profile.about ?? '—'}</p>
+                </div>
+              </>
+            ) : (
+              <EmptyState icon={Sparkles} title="صفحه اختصاصی ثبت نشده است." />
             )}
           </Section>
 
