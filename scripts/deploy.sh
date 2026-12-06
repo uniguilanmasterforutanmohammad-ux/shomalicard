@@ -63,14 +63,13 @@ TICKER_PID=""
 TUNNEL_PID=""
 START_TS="$(date +%s)"
 LOG_FILE="$(mktemp -t shomalicard-deploy.XXXXXX.log)"
-SIZE_FILE="$(mktemp -t shomalicard-deploy-size.XXXXXX)"
 STEP_SIZE=""
 declare -a STEP_RESULTS=()
 
 cleanup() {
   stop_ticker
   stop_registry_tunnel
-  rm -f "$LOG_FILE" "$SIZE_FILE"
+  rm -f "$LOG_FILE"
 }
 trap cleanup EXIT
 
@@ -175,7 +174,7 @@ start_ticker() {
   STEP_START="$(date +%s)"
   local spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
   (
-    local i=0 shown="$start_pct" now elapsed remaining inc live
+    local i=0 shown="$start_pct" now elapsed remaining inc
     while :; do
       now="$(date +%s)"
       elapsed=$(( now - STEP_START ))
@@ -185,12 +184,7 @@ start_ticker() {
         shown=$(( shown + inc ))
         (( shown > target_pct - 1 )) && shown=$(( target_pct - 1 ))
       fi
-      live=""
-      if [[ -s "$SIZE_FILE" ]]; then
-        live="$(tr '\r' '\n' < "$SIZE_FILE" 2>/dev/null | tail -n 1 | tr -cd '0-9')"
-        [[ -n "$live" ]] && live="$(format_bytes "$live")"
-      fi
-      draw_bar "$shown" "$name" "$elapsed" "${spin:i%10:1}" "$live"
+      draw_bar "$shown" "$name" "$elapsed" "${spin:i%10:1}"
       i=$(( i + 1 ))
       sleep 0.4
     done
@@ -216,7 +210,6 @@ run_step() {
   local step_start status=0
   step_start="$(date +%s)"
   STEP_SIZE=""
-  : > "$SIZE_FILE"
 
   if (( progress_mode )); then
     start_ticker "$start_pct" "$target_pct" "$name"

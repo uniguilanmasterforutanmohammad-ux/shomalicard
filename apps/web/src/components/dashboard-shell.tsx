@@ -13,36 +13,13 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { MobileTopBar } from '@/components/mobile-top-bar';
 import { BottomNav, type BottomNavItem } from '@/components/ui/bottom-nav';
-import { Sidebar, SidebarGroup, SidebarItem } from '@/components/ui/sidebar';
+import { SidebarNav } from '@/components/ui/nav-list';
+import { Sidebar, SidebarItem } from '@/components/ui/sidebar';
 import { SidebarDrawer } from '@/components/ui/sidebar-drawer';
-import { dashboardNavGroups } from '@/lib/nav';
+import { dashboardNavGroups, isActivePath } from '@/lib/nav';
 import { useSession } from '@/lib/use-session';
-
-function isActive(pathname: string, href: string) {
-  if (href === '/dashboard') return pathname === '/dashboard';
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function DashboardNav({ pathname }: { pathname: string }) {
-  return (
-    <>
-      {dashboardNavGroups.map((group) => (
-        <SidebarGroup key={group.title} title={group.title}>
-          {group.items.map((item) => (
-            <SidebarItem
-              key={item.href}
-              icon={item.icon}
-              label={item.label}
-              href={item.href}
-              active={isActive(pathname, item.href)}
-            />
-          ))}
-        </SidebarGroup>
-      ))}
-    </>
-  );
-}
 
 function DashboardFooter({ isAdmin }: { isAdmin: boolean }) {
   return (
@@ -75,7 +52,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     { value: 'more', label: 'بیشتر', icon: Menu, onClick: () => setMenuOpen(true) },
   ];
   const activeBottom =
-    bottomItems.find((item) => item.href && isActive(pathname, item.href))?.value ?? '';
+    bottomItems.find((item) => item.href && isActivePath(pathname, item.href))?.value ?? '';
 
   useEffect(() => {
     setMenuOpen(false);
@@ -83,23 +60,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <div className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur xl:hidden">
-        <div className="flex h-14 items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="باز کردن منو"
-              aria-expanded={menuOpen}
-              className="flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <Menu className="size-5" aria-hidden="true" />
-            </button>
-            <Logo />
-          </div>
-          <ThemeToggle />
-        </div>
-      </div>
+      <MobileTopBar menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)}>
+        <ThemeToggle />
+      </MobileTopBar>
 
       <div className="mx-auto flex w-full max-w-6xl gap-8 px-4 pt-6 xl:py-10">
         <Sidebar
@@ -108,7 +71,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           ariaLabel="ناوبری داشبورد"
           footer={<DashboardFooter isAdmin={isAdmin} />}
         >
-          <DashboardNav pathname={pathname} />
+          <SidebarNav groups={dashboardNavGroups} pathname={pathname} />
         </Sidebar>
 
         <main className="min-w-0 flex-1">{children}</main>
@@ -121,7 +84,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         header={<Logo />}
         footer={<DashboardFooter isAdmin={isAdmin} />}
       >
-        <DashboardNav pathname={pathname} />
+        <SidebarNav groups={dashboardNavGroups} pathname={pathname} />
       </SidebarDrawer>
 
       <BottomNav className="xl:hidden" items={bottomItems} value={activeBottom} labels="always" />

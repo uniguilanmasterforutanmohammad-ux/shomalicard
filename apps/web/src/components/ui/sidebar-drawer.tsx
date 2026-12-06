@@ -28,10 +28,37 @@ export function SidebarDrawer({
   children,
   className,
 }: SidebarDrawerProps) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const restoreFocusRef = React.useRef<HTMLElement | null>(null);
+
   React.useEffect(() => {
     if (!open) return;
+    const panel = panelRef.current;
+    restoreFocusRef.current = document.activeElement as HTMLElement | null;
+    panel?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onOpenChange(false);
+      if (event.key === 'Escape') {
+        onOpenChange(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !panel) return;
+      const focusables = panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === panel)
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -39,6 +66,7 @@ export function SidebarDrawer({
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', onKeyDown);
+      restoreFocusRef.current?.focus();
     };
   }, [open, onOpenChange]);
 
@@ -57,11 +85,13 @@ export function SidebarDrawer({
         aria-hidden="true"
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={label}
         className={cn(
-          'absolute inset-y-0 start-0 flex w-[85%] max-w-xs flex-col border-e border-border bg-background shadow-overlay transition-transform duration-(--motion) ease-motion',
+          'absolute inset-y-0 start-0 flex w-[85%] max-w-xs flex-col border-e border-border bg-background shadow-overlay outline-none transition-transform duration-(--motion) ease-motion',
           open ? 'translate-x-0' : 'translate-x-full',
           className,
         )}

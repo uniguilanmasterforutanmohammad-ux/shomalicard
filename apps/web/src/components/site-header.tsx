@@ -3,14 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu } from 'lucide-react';
 import { HeaderAuth } from './header-auth';
 import { Logo } from './logo';
 import { NotificationBell } from './notification-bell';
 import { ThemeToggle } from './theme-toggle';
-import { SidebarGroup, SidebarItem } from '@/components/ui/sidebar';
+import { MenuButton } from '@/components/ui/menu-button';
+import { SidebarNav } from '@/components/ui/nav-list';
 import { SidebarDrawer } from '@/components/ui/sidebar-drawer';
-import { siteMenuGroups } from '@/lib/nav';
+import { isActivePath, siteMenuGroups } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
 const navItems = [
@@ -31,15 +31,11 @@ export function SiteHeader() {
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4">
           <div className="flex items-center gap-1">
-            <button
-              type="button"
+            <MenuButton
               onClick={() => setMenuOpen(true)}
-              aria-label="باز کردن منو"
-              aria-expanded={menuOpen}
-              className="flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:hidden"
-            >
-              <Menu className="size-5" aria-hidden="true" />
-            </button>
+              expanded={menuOpen}
+              className="xl:hidden"
+            />
             <Logo />
           </div>
           <nav
@@ -47,7 +43,7 @@ export function SiteHeader() {
             aria-label="ناوبری اصلی"
           >
             {navItems.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = isActivePath(pathname, item.href);
               return (
                 <Link
                   key={item.href}
@@ -72,19 +68,7 @@ export function SiteHeader() {
       </header>
 
       <SidebarDrawer open={menuOpen} onOpenChange={setMenuOpen} label="منوی سایت" header={<Logo />}>
-        {siteMenuGroups.map((group) => (
-          <SidebarGroup key={group.title} title={group.title}>
-            {group.items.map((item) => (
-              <SidebarItem
-                key={item.href}
-                icon={item.icon}
-                label={item.label}
-                href={item.href}
-                active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-              />
-            ))}
-          </SidebarGroup>
-        ))}
+        <SidebarNav groups={siteMenuGroups} pathname={pathname} />
       </SidebarDrawer>
     </>
   );

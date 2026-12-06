@@ -56,3 +56,12 @@ export const siteMenuGroups: NavGroup[] = [
   { title: 'پشتیبانی', items: supportItems },
   { title: 'سایت', items: directoryItems },
 ];
+
+/** مسیرهایی که فقط با تطابق دقیق فعال می‌شوند تا زیرصفحه‌ها آن‌ها را فعال نکنند. */
+const exactRoutes = new Set(['/dashboard', '/admin']);
+
+/** آیا مسیر فعلی با لینک آیتم منو مطابقت دارد؟ */
+export function isActivePath(pathname: string, href: string): boolean {
+  if (exactRoutes.has(href)) return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
