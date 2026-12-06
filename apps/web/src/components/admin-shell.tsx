@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   FolderTree,
   LayoutDashboard,
   LayoutGrid,
+  Menu,
   MessageSquare,
   ReceiptText,
   RefreshCw,
@@ -29,6 +30,7 @@ import { NotificationBell } from '@/components/notification-bell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BottomNav, type BottomNavItem } from '@/components/ui/bottom-nav';
 import { Sidebar, SidebarGroup, SidebarItem } from '@/components/ui/sidebar';
+import { SidebarDrawer } from '@/components/ui/sidebar-drawer';
 
 type NavItem = {
   href: string;
@@ -84,17 +86,66 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function AdminNav({ pathname }: { pathname: string }) {
+  return (
+    <>
+      {navGroups.map((group) => (
+        <SidebarGroup key={group.title} title={group.title}>
+          {group.items.map((item) => (
+            <SidebarItem
+              key={item.href}
+              icon={item.icon}
+              label={item.label}
+              href={item.href}
+              active={isActive(pathname, item.href)}
+            />
+          ))}
+        </SidebarGroup>
+      ))}
+    </>
+  );
+}
+
+function AdminFooter() {
+  return (
+    <div className="space-y-1">
+      <div className="mb-2 flex items-center justify-between gap-2 px-2.5">
+        <span className="text-xs text-muted-foreground">تم نمایش</span>
+        <ThemeToggle />
+      </div>
+      <SidebarItem icon={ArrowRight} label="داشبورد" href="/dashboard" />
+      <SidebarItem icon={ExternalLink} label="مشاهده سایت" href="/" />
+    </div>
+  );
+}
+
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
   const activeBottom =
     bottomItems.find((item) => item.value !== 'all' && item.href && isActive(pathname, item.href))
       ?.value ?? 'all';
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <div className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur xl:hidden">
         <div className="flex h-14 items-center justify-between gap-3 px-4">
-          <Logo />
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="باز کردن منو"
+              aria-expanded={menuOpen}
+              className="flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <Menu className="size-5" aria-hidden="true" />
+            </button>
+            <Logo />
+          </div>
           <div className="flex items-center gap-2">
             <NotificationBell />
             <ThemeToggle />
@@ -106,32 +157,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <Sidebar
           className="sticky top-6 hidden h-fit shrink-0 xl:flex"
           header={<Logo />}
-          footer={
-            <div className="space-y-1">
-              <div className="mb-2 flex items-center justify-between gap-2 px-2.5">
-                <span className="text-xs text-muted-foreground">تم نمایش</span>
-                <div className="flex items-center gap-2">
-                  <ThemeToggle />
-                </div>
-              </div>
-              <SidebarItem icon={ArrowRight} label="داشبورد" href="/dashboard" />
-              <SidebarItem icon={ExternalLink} label="مشاهده سایت" href="/" />
-            </div>
-          }
+          footer={<AdminFooter />}
         >
-          {navGroups.map((group) => (
-            <SidebarGroup key={group.title} title={group.title}>
-              {group.items.map((item) => (
-                <SidebarItem
-                  key={item.href}
-                  icon={item.icon}
-                  label={item.label}
-                  href={item.href}
-                  active={isActive(pathname, item.href)}
-                />
-              ))}
-            </SidebarGroup>
-          ))}
+          <AdminNav pathname={pathname} />
         </Sidebar>
 
         <main className="min-w-0 flex-1">
@@ -141,6 +169,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+
+      <SidebarDrawer
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        label="منوی مدیریت"
+        header={<Logo />}
+        footer={<AdminFooter />}
+      >
+        <AdminNav pathname={pathname} />
+      </SidebarDrawer>
 
       <BottomNav className="xl:hidden" items={bottomItems} value={activeBottom} labels="always" />
     </div>

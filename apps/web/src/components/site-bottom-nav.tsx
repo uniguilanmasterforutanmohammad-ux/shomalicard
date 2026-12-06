@@ -1,15 +1,19 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { CreditCard, LayoutDashboard, LifeBuoy, Link2, MessageSquare } from 'lucide-react';
+import { CreditCard, LayoutDashboard, LifeBuoy, PlusCircle } from 'lucide-react';
 import { BottomNav, type BottomNavItem } from '@/components/ui/bottom-nav';
 
 const items: BottomNavItem[] = [
   { value: 'cards', label: 'کارت ویزیت', icon: CreditCard, href: '/directory/business-cards' },
-  { value: 'biolinks', label: 'بیولینک', icon: Link2, href: '/directory/biolinks' },
+  {
+    value: 'new',
+    label: 'کسب‌وکار جدید',
+    icon: PlusCircle,
+    href: '/dashboard/businesses/new',
+  },
   { value: 'dashboard', label: 'داشبورد', icon: LayoutDashboard, href: '/dashboard' },
   { value: 'support', label: 'پشتیبانی', icon: LifeBuoy, href: '/support' },
-  { value: 'chat', label: 'چت زنده', icon: MessageSquare, href: '/chat' },
 ];
 
 function isActive(pathname: string, href: string) {
