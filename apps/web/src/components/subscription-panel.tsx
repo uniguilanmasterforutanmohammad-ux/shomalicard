@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, faNumber, faPercent, formatToman } from '@/lib/utils';
 import type { BillingOverview, BillingPlan, FeatureKey, PlanInterval } from '@/lib/types';
@@ -50,6 +51,10 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
   const [period, setPeriod] = useState<PlanInterval>('MONTHLY');
   const [wallet, setWallet] = useState<{ balanceToman: number; enabled: boolean } | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('wallet');
+  const [pendingPlan, setPendingPlan] = useState<{
+    plan: BillingPlan;
+    interval: PlanInterval;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,12 +79,12 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
     };
   }, []);
 
-  async function upgrade(planId: string, interval: PlanInterval) {
+  async function upgrade(planId: string, interval: PlanInterval, useWallet: boolean) {
     setBusyKey(`upgrade:${planId}`);
     setError(null);
     setNotice(null);
     try {
-      const result = await api.upgradePlan(planId, interval, method === 'wallet');
+      const result = await api.upgradePlan(planId, interval, useWallet);
       if (!result.applied) {
         window.location.assign(result.gatewayUrl);
         return;
@@ -87,6 +92,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
       const next = await api.billingOverview();
       setOverview(next);
       setNotice('طرح شما ارتقا یافت.');
+      setPendingPlan(null);
       onChanged?.();
     } catch (upgradeError) {
       setError(messageOf(upgradeError));
@@ -216,11 +222,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
                   current={overview.plan?.id === plan.id}
                   busy={busyKey === `upgrade:${plan.id}`}
                   disabled={busyKey !== null || !plan.upgradable}
-                  walletBalance={wallet?.balanceToman ?? 0}
-                  walletEnabled={wallet?.enabled ?? false}
-                  method={method}
-                  onMethodChange={setMethod}
-                  onSelect={() => upgrade(plan.id, period)}
+                  onSelect={() => setPendingPlan({ plan, interval: period })}
                 />
               ))}
             </div>
@@ -243,6 +245,65 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
           onRenew={renew}
         />
       ) : null}
+
+      <Dialog
+        open={pendingPlan !== null}
+        onOpenChange={(open) => {
+          if (!open && busyKey === null) setPendingPlan(null);
+        }}
+        title={pendingPlan ? `پرداخت طرح ${pendingPlan.plan.name}` : undefined}
+        description={
+          pendingPlan
+            ? `مبلغ قابل پرداخت: ${formatToman(
+                priceForInterval(pendingPlan.interval, priceTableOf(draftOf(pendingPlan.plan))),
+              )}`
+            : undefined
+        }
+        footer={
+          pendingPlan ? (
+            <>
+              <Button
+                onClick={() => {
+                  const price = priceForInterval(
+                    pendingPlan.interval,
+                    priceTableOf(draftOf(pendingPlan.plan)),
+                  );
+                  const canUseWallet =
+                    Boolean(wallet?.enabled) && (wallet?.balanceToman ?? 0) >= price;
+                  void upgrade(
+                    pendingPlan.plan.id,
+                    pendingPlan.interval,
+                    method === 'wallet' && canUseWallet,
+                  );
+                }}
+                disabled={busyKey !== null}
+              >
+                {busyKey ? 'در حال پرداخت…' : 'پرداخت و فعال‌سازی'}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setPendingPlan(null)}
+                disabled={busyKey !== null}
+              >
+                انصراف
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        {pendingPlan ? (
+          <PaymentMethods
+            amountToman={priceForInterval(
+              pendingPlan.interval,
+              priceTableOf(draftOf(pendingPlan.plan)),
+            )}
+            walletBalance={wallet?.balanceToman ?? 0}
+            walletEnabled={wallet?.enabled ?? false}
+            value={method}
+            onChange={setMethod}
+          />
+        ) : null}
+      </Dialog>
     </div>
   );
 }
@@ -254,10 +315,6 @@ function PlanPricingCard({
   current,
   busy,
   disabled,
-  walletBalance,
-  walletEnabled,
-  method,
-  onMethodChange,
   onSelect,
 }: {
   plan: BillingPlan;
@@ -266,10 +323,6 @@ function PlanPricingCard({
   current: boolean;
   busy: boolean;
   disabled: boolean;
-  walletBalance: number;
-  walletEnabled: boolean;
-  method: PaymentMethod;
-  onMethodChange: (method: PaymentMethod) => void;
   onSelect: () => void;
 }) {
   const price = priceForInterval(period, priceTableOf(draftOf(plan)));
@@ -331,16 +384,6 @@ function PlanPricingCard({
           </li>
         ))}
       </ul>
-
-      <div className="mt-4">
-        <PaymentMethods
-          amountToman={price}
-          walletBalance={walletBalance}
-          walletEnabled={walletEnabled}
-          value={method}
-          onChange={onMethodChange}
-        />
-      </div>
 
       <Button
         onClick={onSelect}
