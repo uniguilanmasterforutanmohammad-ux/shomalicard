@@ -287,6 +287,22 @@ export class InvoicesService {
       };
     }
 
+    if (payment.purpose === 'WALLET_TOPUP') {
+      return {
+        title: 'شارژ کیف پول',
+        description: 'افزایش موجودی کیف پول کاربر',
+        items: [
+          {
+            title: 'شارژ کیف پول',
+            description: null,
+            quantity: 1,
+            unitPriceToman: payment.amountToman,
+            totalToman: payment.amountToman,
+          },
+        ],
+      };
+    }
+
     const plan = payment.plan;
     const planName = plan?.name ?? 'طرح اشتراک';
     const intervalLabel = payment.interval ? INTERVAL_LABELS[payment.interval] : 'یک‌ماهه';

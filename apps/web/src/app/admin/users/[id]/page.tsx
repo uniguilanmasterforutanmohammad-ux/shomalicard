@@ -36,6 +36,7 @@ const PURPOSE_LABELS = {
   BOOST: 'افزایش بازدید',
   VERIFICATION: 'احراز هویت',
   ASSET_INQUIRY: 'استعلام شماره/کارت',
+  WALLET_TOPUP: 'شارژ کیف پول',
 } as const;
 
 const PAYMENT_STATUS_LABELS = {

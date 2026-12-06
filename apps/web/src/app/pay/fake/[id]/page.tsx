@@ -19,6 +19,7 @@ const PURPOSE_LABELS: Record<PaymentPurpose, string> = {
   BOOST: 'افزایش بازدید',
   VERIFICATION: 'احراز هویت',
   ASSET_INQUIRY: 'استعلام شماره/کارت',
+  WALLET_TOPUP: 'شارژ کیف پول',
 };
 
 type PaymentView = {

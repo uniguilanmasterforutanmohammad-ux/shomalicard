@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, faNumber, faPercent, formatToman } from '@/lib/utils';
 import type { BillingOverview, BillingPlan, FeatureKey, PlanInterval } from '@/lib/types';
+import { PaymentMethods, type PaymentMethod } from '@/components/payment-methods';
 
 const PERIODS: { interval: PlanInterval; label: string; short: string }[] = [
   { interval: 'MONTHLY', label: 'ماهانه', short: 'ماه' },
@@ -47,6 +48,8 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [period, setPeriod] = useState<PlanInterval>('MONTHLY');
+  const [wallet, setWallet] = useState<{ balanceToman: number; enabled: boolean } | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('wallet');
 
   useEffect(() => {
     let cancelled = false;
@@ -57,10 +60,11 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
     } else if (payment === 'failed') {
       setError(params.get('message') ?? 'پرداخت ناموفق بود یا لغو شد.');
     }
-    api
-      .billingOverview()
-      .then((data) => {
-        if (!cancelled) setOverview(data);
+    Promise.all([api.billingOverview(), api.walletOverview()])
+      .then(([data, walletData]) => {
+        if (cancelled) return;
+        setOverview(data);
+        setWallet({ balanceToman: walletData.balanceToman, enabled: walletData.settings.enabled });
       })
       .catch((loadError: unknown) => {
         if (!cancelled) setError(messageOf(loadError));
@@ -75,7 +79,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
     setError(null);
     setNotice(null);
     try {
-      const result = await api.upgradePlan(planId, interval);
+      const result = await api.upgradePlan(planId, interval, method === 'wallet');
       if (!result.applied) {
         window.location.assign(result.gatewayUrl);
         return;
@@ -96,7 +100,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
     setError(null);
     setNotice(null);
     try {
-      const result = await api.renewPlan(interval);
+      const result = await api.renewPlan(interval, method === 'wallet');
       if (!result.applied) {
         window.location.assign(result.gatewayUrl);
         return;
@@ -215,6 +219,10 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
                   current={overview.plan?.id === plan.id}
                   busy={busyKey === `upgrade:${plan.id}`}
                   disabled={busyKey !== null || !plan.upgradable}
+                  walletBalance={wallet?.balanceToman ?? 0}
+                  walletEnabled={wallet?.enabled ?? false}
+                  method={method}
+                  onMethodChange={setMethod}
                   onSelect={() => upgrade(plan.id, period)}
                 />
               ))}
@@ -231,6 +239,10 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
         <RenewSection
           subscription={overview.subscription}
           busy={busyKey === 'renew'}
+          walletBalance={wallet?.balanceToman ?? 0}
+          walletEnabled={wallet?.enabled ?? false}
+          method={method}
+          onMethodChange={setMethod}
           onRenew={renew}
         />
       ) : null}
@@ -245,6 +257,10 @@ function PlanPricingCard({
   current,
   busy,
   disabled,
+  walletBalance,
+  walletEnabled,
+  method,
+  onMethodChange,
   onSelect,
 }: {
   plan: BillingPlan;
@@ -253,6 +269,10 @@ function PlanPricingCard({
   current: boolean;
   busy: boolean;
   disabled: boolean;
+  walletBalance: number;
+  walletEnabled: boolean;
+  method: PaymentMethod;
+  onMethodChange: (method: PaymentMethod) => void;
   onSelect: () => void;
 }) {
   const price = priceForInterval(period, priceTableOf(draftOf(plan)));
@@ -315,6 +335,16 @@ function PlanPricingCard({
         ))}
       </ul>
 
+      <div className="mt-4">
+        <PaymentMethods
+          amountToman={price}
+          walletBalance={walletBalance}
+          walletEnabled={walletEnabled}
+          value={method}
+          onChange={onMethodChange}
+        />
+      </div>
+
       <Button
         onClick={onSelect}
         disabled={disabled || busy || current}
@@ -330,10 +360,18 @@ function PlanPricingCard({
 function RenewSection({
   subscription,
   busy,
+  walletBalance,
+  walletEnabled,
+  method,
+  onMethodChange,
   onRenew,
 }: {
   subscription: NonNullable<BillingOverview['subscription']>;
   busy: boolean;
+  walletBalance: number;
+  walletEnabled: boolean;
+  method: PaymentMethod;
+  onMethodChange: (method: PaymentMethod) => void;
   onRenew: (interval: PlanInterval) => void;
 }) {
   const [selected, setSelected] = useState<PlanInterval>(initialInterval(subscription.interval));
@@ -368,6 +406,13 @@ function RenewSection({
             name="renew-period"
             selected={selected}
             onSelect={setSelected}
+          />
+          <PaymentMethods
+            amountToman={priceForInterval(selected, priceTableOf(draftOf(subscription)))}
+            walletBalance={walletBalance}
+            walletEnabled={walletEnabled}
+            value={method}
+            onChange={onMethodChange}
           />
           <Button onClick={() => onRenew(selected)} disabled={busy} className="w-full sm:w-auto">
             {busy ? 'در حال تمدید…' : 'تمدید اشتراک'}

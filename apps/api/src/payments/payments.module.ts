@@ -6,6 +6,7 @@ import { InquiriesModule } from '../inquiries/inquiries.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PayPingModule } from '../payping/payping.module';
+import { WalletModule } from '../wallet/wallet.module';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 
@@ -16,6 +17,7 @@ import { PaymentsService } from './payments.service';
     InvoicesModule,
     NotificationsModule,
     PayPingModule,
+    forwardRef(() => WalletModule),
     forwardRef(() => InquiriesModule),
     forwardRef(() => AccountModule),
   ],

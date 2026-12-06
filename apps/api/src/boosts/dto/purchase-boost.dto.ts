@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 export const BOOST_TYPES = ['LADDER', 'TOP_POSITION'] as const;
 export type BoostTypeValue = (typeof BOOST_TYPES)[number];
@@ -19,4 +19,9 @@ export class PurchaseBoostDto {
   @Min(1)
   @Max(365)
   days?: number;
+
+  @ApiPropertyOptional({ description: 'Set false to force the bank gateway instead of wallet.' })
+  @IsOptional()
+  @IsBoolean()
+  useWallet?: boolean;
 }

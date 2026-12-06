@@ -30,6 +30,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { StorageModule } from './storage/storage.module';
 import { SupportModule } from './support/support.module';
 import { UsersModule } from './users/users.module';
+import { WalletModule } from './wallet/wallet.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { UsersModule } from './users/users.module';
     BoostsModule,
     PayPingModule,
     PaymentsModule,
+    WalletModule,
     UsersModule,
     BusinessesModule,
     ReviewsModule,

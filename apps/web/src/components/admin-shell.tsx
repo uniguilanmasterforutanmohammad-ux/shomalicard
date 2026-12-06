@@ -22,6 +22,7 @@ import {
   Ticket,
   UserCog,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { NotificationBell } from '@/components/notification-bell';
@@ -65,6 +66,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { href: '/admin/boosts', label: 'افزایش بازدید', icon: Rocket },
       { href: '/admin/payping', label: 'پی‌پینگ', icon: RefreshCw },
       { href: '/admin/invoices', label: 'فاکتورها', icon: ReceiptText },
+      { href: '/admin/wallet', label: 'کیف پول', icon: Wallet },
     ],
   },
 ];

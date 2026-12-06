@@ -18,6 +18,7 @@ import { VerificationService } from '../inquiries/verification.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPingClient } from '../payping/payping.client';
 import { PrismaService } from '../prisma/prisma.service';
+import { WalletService } from '../wallet/wallet.service';
 import type { RenewPlanDto } from '../billing/dto/renew-plan.dto';
 import type { UpgradePlanDto } from '../billing/dto/upgrade-plan.dto';
 import type { PurchaseBoostDto } from '../boosts/dto/purchase-boost.dto';
@@ -63,6 +64,8 @@ export class PaymentsService {
     private readonly verifications: VerificationService,
     @Inject(forwardRef(() => AccountService))
     private readonly account: AccountService,
+    @Inject(forwardRef(() => WalletService))
+    private readonly wallet: WalletService,
     config: ConfigService,
   ) {
     this.webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:3000').replace(/\/+$/, '');
@@ -103,6 +106,7 @@ export class PaymentsService {
       amountToman: priceToman,
       planId: plan.id,
       interval: dto.interval,
+      useWallet: dto.useWallet,
       returnPath: '/dashboard',
       description: `ارتقای طرح به ${plan.name}`,
     });
@@ -129,6 +133,7 @@ export class PaymentsService {
       amountToman: priceToman,
       planId: plan.id,
       interval: dto.interval,
+      useWallet: dto.useWallet,
       returnPath: '/dashboard',
       description: `تمدید اشتراک ${plan.name}`,
     });
@@ -156,6 +161,7 @@ export class PaymentsService {
       boostBusinessId: prepared.business.id,
       boostType: prepared.type,
       boostDays: prepared.days,
+      useWallet: dto.useWallet,
       returnPath: `/dashboard/businesses/${prepared.business.id}/boost`,
       description: `افزایش بازدید ${prepared.business.name}`,
     });
@@ -192,6 +198,43 @@ export class PaymentsService {
       assetInquiryId: input.inquiryId,
       returnPath: input.returnPath,
       description: input.description,
+    });
+  }
+
+  async checkoutWalletTopup(userId: string, amountToman: number): Promise<CheckoutResult> {
+    const settings = await this.wallet.settings();
+    if (!settings.enabled) {
+      throw new BadRequestException({
+        code: 'WALLET_DISABLED',
+        message: 'کیف پول در حال حاضر فعال نیست.',
+      });
+    }
+    if (!Number.isInteger(amountToman) || amountToman <= 0) {
+      throw new BadRequestException({
+        code: 'WALLET_INVALID_AMOUNT',
+        message: 'مبلغ شارژ نامعتبر است.',
+      });
+    }
+    if (amountToman < settings.minTopupToman) {
+      throw new BadRequestException({
+        code: 'WALLET_MIN_TOPUP',
+        message: `حداقل مبلغ واریز ${settings.minTopupToman.toLocaleString('fa-IR')} تومان است.`,
+      });
+    }
+    const balance = await this.wallet.balance(userId);
+    if (balance + amountToman > settings.maxBalanceToman) {
+      throw new BadRequestException({
+        code: 'WALLET_MAX_BALANCE',
+        message: `حداکثر موجودی کیف پول ${settings.maxBalanceToman.toLocaleString('fa-IR')} تومان است.`,
+      });
+    }
+
+    return this.startPayment({
+      userId,
+      purpose: 'WALLET_TOPUP',
+      amountToman,
+      returnPath: '/dashboard/wallet',
+      description: 'شارژ کیف پول',
     });
   }
 
@@ -340,6 +383,52 @@ export class PaymentsService {
     return { redirectUrl: this.successUrl(payment) };
   }
 
+  private async tryPayWithWallet(
+    input: Parameters<PaymentsService['startPayment']>[0],
+  ): Promise<CheckoutResult | null> {
+    if (input.useWallet === false) return null;
+    if (input.amountToman <= 0) return null;
+    const settings = await this.wallet.settings();
+    if (!settings.enabled) return null;
+    const balance = await this.wallet.balance(input.userId);
+    if (balance < input.amountToman) return null;
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        userId: input.userId,
+        purpose: input.purpose,
+        amountToman: input.amountToman,
+        clientRefId: randomUUID(),
+        returnPath: input.returnPath,
+        planId: input.planId ?? null,
+        interval: input.interval ?? null,
+        boostBusinessId: input.boostBusinessId ?? null,
+        boostType: input.boostType ?? null,
+        boostDays: input.boostDays ?? null,
+        verificationRequestId: input.verificationRequestId ?? null,
+        assetInquiryId: input.assetInquiryId ?? null,
+      },
+    });
+
+    const fields: CallbackFields = {
+      status: '1',
+      clientRefId: payment.clientRefId,
+      paymentCode: `WALLET-${payment.id.slice(0, 8).toUpperCase()}`,
+      paymentRefId: Date.now(),
+      amount: payment.amountToman,
+    };
+
+    try {
+      await this.fulfill(payment, fields, { wallet: true });
+    } catch (error) {
+      this.logger.error(`Wallet payment failed for ${payment.id}`, error as Error);
+      await this.markFailed(payment, 'پرداخت با کیف پول ناموفق بود.');
+      return null;
+    }
+
+    return { applied: true, overview: null };
+  }
+
   private async startPayment(input: {
     userId: string;
     purpose: PaymentPurpose;
@@ -353,20 +442,28 @@ export class PaymentsService {
     boostDays?: number;
     verificationRequestId?: string;
     assetInquiryId?: string;
+    useWallet?: boolean;
   }): Promise<CheckoutResult> {
-    if (!this.fakeMode && !this.payping.configured) {
-      throw new BadGatewayException({
-        code: 'PAYPING_NOT_CONFIGURED',
-        message: 'درگاه پی‌پینگ پیکربندی نشده است. توکن PAYPING_TOKEN را تنظیم کنید.',
-      });
-    }
-
     const user = await this.prisma.user.findUnique({
       where: { id: input.userId },
       select: { phone: true, email: true, displayName: true },
     });
     if (!user) {
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'حساب کاربری پیدا نشد.' });
+    }
+
+    // When the wallet covers the full amount, settle instantly from the balance
+    // instead of sending the user to the gateway.
+    if (input.purpose !== 'WALLET_TOPUP') {
+      const walletResult = await this.tryPayWithWallet(input);
+      if (walletResult) return walletResult;
+    }
+
+    if (!this.fakeMode && !this.payping.configured) {
+      throw new BadGatewayException({
+        code: 'PAYPING_NOT_CONFIGURED',
+        message: 'درگاه پی‌پینگ پیکربندی نشده است. توکن PAYPING_TOKEN را تنظیم کنید.',
+      });
     }
 
     const clientRefId = randomUUID();
@@ -433,7 +530,11 @@ export class PaymentsService {
     }
   }
 
-  private async fulfill(payment: Payment, fields: CallbackFields): Promise<void> {
+  private async fulfill(
+    payment: Payment,
+    fields: CallbackFields,
+    options: { wallet?: boolean } = {},
+  ): Promise<void> {
     const result = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.payment.updateMany({
         where: { id: payment.id, status: 'PENDING' },
@@ -445,6 +546,15 @@ export class PaymentsService {
         },
       });
       if (claimed.count === 0) return { claimed: false, invoice: null };
+
+      if (options.wallet) {
+        await this.wallet.debitTx(tx, {
+          userId: payment.userId,
+          amountToman: payment.amountToman,
+          paymentId: payment.id,
+          description: `پرداخت ${purposeLabel(payment.purpose)}`,
+        });
+      }
 
       switch (payment.purpose) {
         case 'PLAN_UPGRADE': {
@@ -550,6 +660,15 @@ export class PaymentsService {
           });
           break;
         }
+        case 'WALLET_TOPUP': {
+          await this.wallet.creditTx(tx, {
+            userId: payment.userId,
+            amountToman: payment.amountToman,
+            paymentId: payment.id,
+            description: 'شارژ کیف پول',
+          });
+          break;
+        }
       }
 
       const invoice = await this.invoices.issueForPaymentTx(tx, payment.id);
@@ -584,7 +703,11 @@ export class PaymentsService {
 
     const amount = `${payment.amountToman.toLocaleString('fa-IR')} تومان`;
     const title =
-      payment.purpose === 'BOOST' ? 'افزایش بازدید فعال شد' : 'پرداخت با موفقیت انجام شد';
+      payment.purpose === 'BOOST'
+        ? 'افزایش بازدید فعال شد'
+        : payment.purpose === 'WALLET_TOPUP'
+          ? 'کیف پول شما شارژ شد'
+          : 'پرداخت با موفقیت انجام شد';
     await this.safeNotify({
       userId: payment.userId,
       type: 'PAYMENT_SUCCEEDED',
@@ -725,5 +848,7 @@ function purposeLabel(purpose: PaymentPurpose): string {
       return 'احراز هویت';
     case 'ASSET_INQUIRY':
       return 'استعلام شماره/کارت';
+    case 'WALLET_TOPUP':
+      return 'شارژ کیف پول';
   }
 }

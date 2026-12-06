@@ -70,6 +70,12 @@ import type {
   AdminVerificationConfig,
   InquirySyncResult,
   InteractionStatus,
+  WalletOverview,
+  WalletTransactionList,
+  WalletTransactionType,
+  WalletSettings,
+  AdminWalletAccountList,
+  AdminWalletTransactionList,
 } from './types';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_PATH ?? '/api/v1';
@@ -237,25 +243,35 @@ export const api = {
   billingOverview() {
     return request<BillingOverview>('/billing/overview');
   },
-  upgradePlan(planId: string, interval: PlanInterval) {
+  upgradePlan(planId: string, interval: PlanInterval, useWallet?: boolean) {
     return request<CheckoutResult>('/payments/checkout/upgrade', {
       method: 'POST',
-      body: JSON.stringify({ planId, interval }),
+      body: JSON.stringify({ planId, interval, ...(useWallet === undefined ? {} : { useWallet }) }),
     });
   },
-  renewPlan(interval: PlanInterval) {
+  renewPlan(interval: PlanInterval, useWallet?: boolean) {
     return request<CheckoutResult>('/payments/checkout/renew', {
       method: 'POST',
-      body: JSON.stringify({ interval }),
+      body: JSON.stringify({ interval, ...(useWallet === undefined ? {} : { useWallet }) }),
     });
   },
   boostOptions(businessId: string) {
     return request<BoostOptions>(`/boosts/options/${businessId}`);
   },
-  purchaseBoost(businessId: string, type: 'LADDER' | 'TOP_POSITION', days?: number) {
+  purchaseBoost(
+    businessId: string,
+    type: 'LADDER' | 'TOP_POSITION',
+    days?: number,
+    useWallet?: boolean,
+  ) {
     return request<CheckoutResult>('/payments/checkout/boost', {
       method: 'POST',
-      body: JSON.stringify({ businessId, type, ...(days ? { days } : {}) }),
+      body: JSON.stringify({
+        businessId,
+        type,
+        ...(days ? { days } : {}),
+        ...(useWallet === undefined ? {} : { useWallet }),
+      }),
     });
   },
   paymentStatus(id: string) {
@@ -278,6 +294,60 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({}),
     });
+  },
+  walletOverview() {
+    return request<WalletOverview>('/wallet');
+  },
+  walletTransactions(
+    params: { page?: number; pageSize?: number; type?: WalletTransactionType } = {},
+  ) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.type) query.set('type', params.type);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<WalletTransactionList>(`/wallet/transactions${suffix}`);
+  },
+  walletTopup(amountToman: number) {
+    return request<CheckoutResult>('/wallet/topup', {
+      method: 'POST',
+      body: JSON.stringify({ amountToman }),
+    });
+  },
+  adminWalletSettings() {
+    return request<WalletSettings>('/admin/wallet/settings');
+  },
+  adminUpdateWalletSettings(input: WalletSettings) {
+    return request<WalletSettings>('/admin/wallet/settings', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+  adminWalletAccounts(params: { page?: number; pageSize?: number; search?: string } = {}) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<AdminWalletAccountList>(`/admin/wallet/accounts${suffix}`);
+  },
+  adminWalletTransactions(
+    params: {
+      page?: number;
+      pageSize?: number;
+      type?: WalletTransactionType;
+      userId?: string;
+      search?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.type) query.set('type', params.type);
+    if (params.userId) query.set('userId', params.userId);
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<AdminWalletTransactionList>(`/admin/wallet/transactions${suffix}`);
   },
   myAnalytics() {
     return request<AnalyticsOverview>('/analytics/mine');

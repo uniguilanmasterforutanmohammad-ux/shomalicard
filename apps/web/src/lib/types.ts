@@ -313,7 +313,69 @@ export type PlanInterval = 'MONTHLY' | 'QUARTERLY' | 'SEMIANNUAL' | 'YEARLY' | '
 export type BoostType = 'LADDER' | 'TOP_POSITION';
 
 export type PaymentPurpose =
-  'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST' | 'VERIFICATION' | 'ASSET_INQUIRY';
+  'PLAN_UPGRADE' | 'PLAN_RENEW' | 'BOOST' | 'VERIFICATION' | 'ASSET_INQUIRY' | 'WALLET_TOPUP';
+
+export type WalletTransactionType = 'TOPUP' | 'PAYMENT' | 'REFUND' | 'ADJUSTMENT';
+
+export interface WalletSettings {
+  enabled: boolean;
+  minTopupToman: number;
+  maxBalanceToman: number;
+}
+
+export interface WalletTransaction {
+  id: string;
+  type: WalletTransactionType;
+  amountToman: number;
+  balanceAfterToman: number;
+  description: string | null;
+  paymentId: string | null;
+  referenceType: string | null;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export interface WalletOverview {
+  balanceToman: number;
+  settings: WalletSettings;
+  transactions: WalletTransaction[];
+}
+
+export interface WalletTransactionList {
+  items: WalletTransaction[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminWalletAccount {
+  userId: string;
+  displayName: string | null;
+  phone: string | null;
+  email: string | null;
+  role: 'USER' | 'ADMIN';
+  createdAt: string;
+  balanceToman: number;
+  updatedAt: string | null;
+}
+
+export interface AdminWalletAccountList {
+  items: AdminWalletAccount[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminWalletTransaction extends WalletTransaction {
+  user: { id: string; displayName: string | null; phone: string | null; email: string | null };
+}
+
+export interface AdminWalletTransactionList {
+  items: AdminWalletTransaction[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 
 export type FeatureKey =
   | 'BUSINESS'

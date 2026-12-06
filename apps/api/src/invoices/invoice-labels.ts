@@ -14,6 +14,7 @@ export const PURPOSE_LABELS: Record<PaymentPurpose, string> = {
   BOOST: 'افزایش بازدید',
   VERIFICATION: 'احراز هویت',
   ASSET_INQUIRY: 'استعلام شماره/کارت',
+  WALLET_TOPUP: 'شارژ کیف پول',
 };
 
 export const BOOST_TYPE_LABELS = {

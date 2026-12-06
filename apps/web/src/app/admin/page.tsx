@@ -16,6 +16,7 @@ import {
   Star,
   Ticket,
   UserCog,
+  Wallet,
 } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -109,6 +110,12 @@ const groups: { title: string; description: string; items: AdminLink[] }[] = [
         icon: ReceiptText,
         title: 'فاکتورها',
         description: 'مشاهده فاکتورهای صادرشده، جست‌وجو و صدور فاکتور پرداخت‌های قدیمی.',
+      },
+      {
+        href: '/admin/wallet',
+        icon: Wallet,
+        title: 'کیف پول کاربران',
+        description: 'تعیین حداقل واریز و حداکثر موجودی، مشاهده موجودی و لاگ تراکنش‌ها.',
       },
     ],
   },

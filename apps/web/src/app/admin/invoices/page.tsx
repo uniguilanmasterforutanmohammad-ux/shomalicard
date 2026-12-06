@@ -23,6 +23,7 @@ const PURPOSE_LABELS: Record<PaymentPurpose, string> = {
   BOOST: 'افزایش بازدید',
   VERIFICATION: 'احراز هویت',
   ASSET_INQUIRY: 'استعلام شماره/کارت',
+  WALLET_TOPUP: 'شارژ کیف پول',
 };
 
 type InvoiceRow = {
@@ -209,6 +210,7 @@ export default function AdminInvoicesPage() {
             <option value="PLAN_RENEW">تمدید اشتراک</option>
             <option value="BOOST">افزایش بازدید</option>
             <option value="VERIFICATION">احراز هویت</option>
+            <option value="WALLET_TOPUP">شارژ کیف پول</option>
           </Select>
           <Button type="submit" variant="outline">
             <Search className="size-4" aria-hidden />

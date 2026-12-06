@@ -9,6 +9,7 @@ import type { BoostOptions } from '@/lib/types';
 import { faNumber } from '@/lib/utils';
 import { ArrowRight, Trophy } from 'lucide-react';
 import { CurrencyToggle, Money } from '@/components/ui/currency-toggle';
+import { PaymentMethods, type PaymentMethod } from '@/components/payment-methods';
 
 const TYPE_LABELS = {
   LADDER: 'نردبان',
@@ -24,6 +25,8 @@ export default function BoostBusinessPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<{ balanceToman: number; enabled: boolean } | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('wallet');
 
   useEffect(() => {
     if (session.status !== 'ready' || !id) return;
@@ -38,8 +41,12 @@ export default function BoostBusinessPage() {
 
   async function load() {
     try {
-      const data = await api.boostOptions(id);
+      const [data, walletData] = await Promise.all([api.boostOptions(id), api.walletOverview()]);
       setOptions(data);
+      setWallet({
+        balanceToman: walletData.balanceToman,
+        enabled: walletData.settings.enabled,
+      });
       setDays((current) => Math.min(Math.max(current, 1), data.settings.top.maxDays));
     } catch (loadError) {
       setError(messageOf(loadError));
@@ -51,7 +58,12 @@ export default function BoostBusinessPage() {
     setError(null);
     setNotice(null);
     try {
-      const result = await api.purchaseBoost(id, type, type === 'TOP_POSITION' ? days : undefined);
+      const result = await api.purchaseBoost(
+        id,
+        type,
+        type === 'TOP_POSITION' ? days : undefined,
+        method === 'wallet',
+      );
       if (!result.applied) {
         window.location.assign(result.gatewayUrl);
         return;
@@ -122,6 +134,13 @@ export default function BoostBusinessPage() {
               <p className="text-lg font-extrabold text-brand">
                 <Money amount={options.settings.ladder.priceToman} />
               </p>
+              <PaymentMethods
+                amountToman={options.settings.ladder.priceToman}
+                walletBalance={wallet?.balanceToman ?? 0}
+                walletEnabled={wallet?.enabled ?? false}
+                value={method}
+                onChange={setMethod}
+              />
               <button
                 type="button"
                 onClick={() => purchase('LADDER')}
@@ -161,6 +180,13 @@ export default function BoostBusinessPage() {
               <p className="text-lg font-extrabold text-brand">
                 <Money amount={options.settings.top.pricePerDayToman * days} />
               </p>
+              <PaymentMethods
+                amountToman={options.settings.top.pricePerDayToman * days}
+                walletBalance={wallet?.balanceToman ?? 0}
+                walletEnabled={wallet?.enabled ?? false}
+                value={method}
+                onChange={setMethod}
+              />
               <button
                 type="button"
                 onClick={() => purchase('TOP_POSITION')}

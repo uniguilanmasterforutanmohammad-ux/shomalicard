@@ -59,6 +59,10 @@ function createService(overrides: Record<string, string | undefined> = {}) {
   };
   const boosts = {};
   const invoices = {};
+  const wallet = {
+    settings: vi.fn().mockResolvedValue({ enabled: false, minTopupToman: 0, maxBalanceToman: 0 }),
+    balance: vi.fn().mockResolvedValue(0),
+  };
   const config = configOf({
     NODE_ENV: 'development',
     WEB_ORIGIN: 'http://localhost:8080',
@@ -75,6 +79,7 @@ function createService(overrides: Record<string, string | undefined> = {}) {
     { notify: vi.fn(), notifyAdmins: vi.fn() } as never,
     { processRequest: vi.fn() } as never,
     { processInquiry: vi.fn() } as never,
+    wallet as never,
     config as never,
   );
   return { service, prisma, payping, billing };
