@@ -24,7 +24,8 @@ function isActive(pathname: string, href: string) {
 export function SiteBottomNav() {
   const pathname = usePathname();
 
-  if (pathname.startsWith('/admin')) return null;
+  // داشبورد و پنل مدیریت نوار پایین خودشان را دارند.
+  if (pathname.startsWith('/admin') || pathname.startsWith('/dashboard')) return null;
 
   const active = items.find((item) => item.href && isActive(pathname, item.href))?.value ?? '';
 

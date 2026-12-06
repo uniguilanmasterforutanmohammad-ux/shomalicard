@@ -73,14 +73,6 @@ const navGroups: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-const bottomItems: BottomNavItem[] = [
-  { value: 'home', label: 'خانه', icon: LayoutDashboard, href: '/admin' },
-  { value: 'businesses', label: 'کسب‌وکارها', icon: BriefcaseBusiness, href: '/admin/businesses' },
-  { value: 'users', label: 'کاربران', icon: Users, href: '/admin/users' },
-  { value: 'tickets', label: 'تیکت‌ها', icon: Ticket, href: '/admin/tickets' },
-  { value: 'all', label: 'همه بخش‌ها', icon: LayoutGrid, href: '/admin#sections' },
-];
-
 function isActive(pathname: string, href: string) {
   if (href === '/admin') return pathname === '/admin';
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -122,9 +114,21 @@ function AdminFooter() {
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const bottomItems: BottomNavItem[] = [
+    { value: 'home', label: 'خانه', icon: LayoutDashboard, href: '/admin' },
+    {
+      value: 'businesses',
+      label: 'کسب‌وکارها',
+      icon: BriefcaseBusiness,
+      href: '/admin/businesses',
+    },
+    { value: 'users', label: 'کاربران', icon: Users, href: '/admin/users' },
+    { value: 'tickets', label: 'تیکت‌ها', icon: Ticket, href: '/admin/tickets' },
+    { value: 'all', label: 'همه بخش‌ها', icon: LayoutGrid, onClick: () => setMenuOpen(true) },
+  ];
   const activeBottom =
     bottomItems.find((item) => item.value !== 'all' && item.href && isActive(pathname, item.href))
-      ?.value ?? 'all';
+      ?.value ?? '';
 
   useEffect(() => {
     setMenuOpen(false);

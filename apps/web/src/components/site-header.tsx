@@ -3,25 +3,19 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, LifeBuoy, Menu, PlusCircle, Store } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { HeaderAuth } from './header-auth';
 import { Logo } from './logo';
 import { NotificationBell } from './notification-bell';
 import { ThemeToggle } from './theme-toggle';
-import { SidebarItem } from '@/components/ui/sidebar';
+import { SidebarGroup, SidebarItem } from '@/components/ui/sidebar';
 import { SidebarDrawer } from '@/components/ui/sidebar-drawer';
+import { siteMenuGroups } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
 const navItems = [
   { href: '/directory/business-cards', label: 'لیست کسب و کارها' },
   { href: '/support', label: 'پشتیبانی' },
-];
-
-const menuItems = [
-  { href: '/directory/business-cards', label: 'لیست کسب‌وکارها', icon: Store },
-  { href: '/dashboard/businesses/new', label: 'کسب‌وکار جدید', icon: PlusCircle },
-  { href: '/dashboard', label: 'داشبورد', icon: LayoutDashboard },
-  { href: '/support', label: 'پشتیبانی', icon: LifeBuoy },
 ];
 
 export function SiteHeader() {
@@ -78,14 +72,18 @@ export function SiteHeader() {
       </header>
 
       <SidebarDrawer open={menuOpen} onOpenChange={setMenuOpen} label="منوی سایت" header={<Logo />}>
-        {menuItems.map((item) => (
-          <SidebarItem
-            key={item.href}
-            icon={item.icon}
-            label={item.label}
-            href={item.href}
-            active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-          />
+        {siteMenuGroups.map((group) => (
+          <SidebarGroup key={group.title} title={group.title}>
+            {group.items.map((item) => (
+              <SidebarItem
+                key={item.href}
+                icon={item.icon}
+                label={item.label}
+                href={item.href}
+                active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+              />
+            ))}
+          </SidebarGroup>
         ))}
       </SidebarDrawer>
     </>

@@ -4,64 +4,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   ExternalLink,
-  CreditCard,
   LayoutDashboard,
   LifeBuoy,
   Menu,
-  MessageSquare,
   PlusCircle,
   ReceiptText,
   ShieldCheck,
-  UserRound,
-  Wallet,
 } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BottomNav, type BottomNavItem } from '@/components/ui/bottom-nav';
 import { Sidebar, SidebarGroup, SidebarItem } from '@/components/ui/sidebar';
 import { SidebarDrawer } from '@/components/ui/sidebar-drawer';
+import { dashboardNavGroups } from '@/lib/nav';
 import { useSession } from '@/lib/use-session';
-
-type NavItem = {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-};
-
-const navGroups: { title: string; items: NavItem[] }[] = [
-  {
-    title: 'فضای کاری',
-    items: [
-      { href: '/dashboard', label: 'خانه', icon: LayoutDashboard },
-      { href: '/dashboard/businesses/new', label: 'کسب‌وکار جدید', icon: PlusCircle },
-      { href: '/dashboard/subscription', label: 'طرح و اشتراک', icon: CreditCard },
-      { href: '/dashboard/wallet', label: 'کیف پول', icon: Wallet },
-      { href: '/dashboard/invoices', label: 'فاکتورها', icon: ReceiptText },
-      { href: '/dashboard/verifications', label: 'احراز هویت', icon: ShieldCheck },
-      { href: '/dashboard/profile', label: 'پروفایل', icon: UserRound },
-    ],
-  },
-  {
-    title: 'پشتیبانی',
-    items: [
-      { href: '/support', label: 'پشتیبانی', icon: LifeBuoy },
-      { href: '/chat', label: 'چت زنده', icon: MessageSquare },
-    ],
-  },
-];
-
-const bottomItems: BottomNavItem[] = [
-  { value: 'home', label: 'خانه', icon: LayoutDashboard, href: '/dashboard' },
-  {
-    value: 'new',
-    label: 'کسب‌وکار جدید',
-    icon: PlusCircle,
-    href: '/dashboard/businesses/new',
-  },
-  { value: 'invoices', label: 'فاکتورها', icon: ReceiptText, href: '/dashboard/invoices' },
-  { value: 'support', label: 'پشتیبانی', icon: LifeBuoy, href: '/support' },
-  { value: 'site', label: 'سایت', icon: ExternalLink, href: '/' },
-];
 
 function isActive(pathname: string, href: string) {
   if (href === '/dashboard') return pathname === '/dashboard';
@@ -71,7 +27,7 @@ function isActive(pathname: string, href: string) {
 function DashboardNav({ pathname }: { pathname: string }) {
   return (
     <>
-      {navGroups.map((group) => (
+      {dashboardNavGroups.map((group) => (
         <SidebarGroup key={group.title} title={group.title}>
           {group.items.map((item) => (
             <SidebarItem
@@ -106,8 +62,20 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const session = useSession();
   const isAdmin = session.status === 'ready' && session.user.role === 'ADMIN';
   const [menuOpen, setMenuOpen] = useState(false);
+  const bottomItems: BottomNavItem[] = [
+    { value: 'home', label: 'خانه', icon: LayoutDashboard, href: '/dashboard' },
+    {
+      value: 'new',
+      label: 'کسب‌وکار جدید',
+      icon: PlusCircle,
+      href: '/dashboard/businesses/new',
+    },
+    { value: 'invoices', label: 'فاکتورها', icon: ReceiptText, href: '/dashboard/invoices' },
+    { value: 'support', label: 'پشتیبانی', icon: LifeBuoy, href: '/support' },
+    { value: 'more', label: 'بیشتر', icon: Menu, onClick: () => setMenuOpen(true) },
+  ];
   const activeBottom =
-    bottomItems.find((item) => item.href && isActive(pathname, item.href))?.value ?? 'home';
+    bottomItems.find((item) => item.href && isActive(pathname, item.href))?.value ?? '';
 
   useEffect(() => {
     setMenuOpen(false);

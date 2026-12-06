@@ -85,7 +85,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-dvh antialiased">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           <CurrencyProvider>
-            {children}
+            <div className="pb-20 xl:pb-0">{children}</div>
             <SiteBottomNav />
             <SupportWidget />
           </CurrencyProvider>

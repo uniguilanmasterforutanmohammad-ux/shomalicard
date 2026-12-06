@@ -14,6 +14,8 @@ export type BottomNavItem = {
   /** نشان عددی؛ بالای ۹۹ به‌صورت «۹۹+» و مقدار true به‌صورت نقطه نمایش داده می‌شود. */
   badge?: number | boolean;
   href?: string;
+  /** برای آیتم‌هایی که صفحه‌ی جدید باز نمی‌کنند، مثل «بیشتر» که drawer را باز می‌کند. */
+  onClick?: () => void;
 };
 
 export interface BottomNavProps {
@@ -121,7 +123,10 @@ export function BottomNav({
           <button
             type="button"
             aria-current={on ? 'page' : undefined}
-            onClick={() => select(item.value)}
+            onClick={() => {
+              select(item.value);
+              item.onClick?.();
+            }}
             className={className}
           >
             {content}
