@@ -87,7 +87,7 @@ export class VerificationController {
     @Param('id') id: string,
     @Body() dto: CheckoutVerificationDto,
   ) {
-    return this.verifications.checkout(userId, id, dto.useWallet);
+    return this.verifications.checkout(userId, id, dto?.useWallet);
   }
 
   @ApiBearerAuth()
@@ -98,6 +98,6 @@ export class VerificationController {
     @Param('id') id: string,
     @Body() dto: CheckoutVerificationDto,
   ) {
-    return this.verifications.retry(userId, id, dto.useWallet);
+    return this.verifications.retry(userId, id, dto?.useWallet);
   }
 }
