@@ -13,7 +13,6 @@ import {
   Phone,
   Star,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { CardToCard } from '@/components/ui/card-to-card';
 import { TrackedContactLink } from '@/components/tracked-contact-link';
 import { linkHref, linkTypeMeta, SocialIcon } from '@/lib/link-types';
@@ -49,14 +48,21 @@ export function BioLinkSinglePage({ business, url }: Props) {
         aria-hidden
         className="absolute inset-x-0 top-0 -z-0 h-72 bg-[radial-gradient(ellipse_at_top,oklch(0.7_0.15_330/35%),transparent_65%),radial-gradient(ellipse_at_top_left,oklch(0.75_0.13_60/30%),transparent_55%)]"
       />
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={copied ? 'کپی شد' : 'کپی لینک'}
+        title={copied ? 'کپی شد' : 'کپی لینک'}
+        aria-live="polite"
+        className="focus-ring absolute end-4 top-4 z-10 grid size-10 place-items-center rounded-full border border-border bg-card/80 text-muted-foreground shadow-control backdrop-blur transition-colors hover:text-foreground"
+      >
+        {copied ? (
+          <Check className="size-4 text-success" aria-hidden />
+        ) : (
+          <Copy className="size-4" aria-hidden />
+        )}
+      </button>
       <main className="relative mx-auto flex max-w-md flex-col items-center px-5 pb-12 pt-10">
-        <div className="flex w-full justify-end">
-          <Button size="sm" variant="secondary" onClick={copy} aria-live="polite">
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'کپی شد' : 'کپی لینک'}
-          </Button>
-        </div>
-
         <div className="mt-2 grid size-24 place-items-center overflow-hidden rounded-full border-4 border-background bg-secondary text-3xl font-bold text-brand shadow-overlay">
           {logo ? (
             <img src={logo} alt={`لوگوی ${business.name}`} className="size-full object-cover" />

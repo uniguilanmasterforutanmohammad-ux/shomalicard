@@ -582,6 +582,8 @@ export function BusinessForm({
         </Field>
         <PhoneAssets
           primaryPhone={userPhone}
+          selected={form.phone}
+          onSelect={(phone) => set('phone', phone)}
           onVerified={(verifiedPhone) => {
             refreshAccountAssets();
             if (verifiedPhone) set('phone', verifiedPhone);

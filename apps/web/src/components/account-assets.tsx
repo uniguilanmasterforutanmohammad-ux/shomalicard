@@ -122,10 +122,14 @@ export function PhoneAssets({
   primaryPhone,
   newTab = false,
   onVerified,
+  onSelect,
+  selected,
 }: {
   primaryPhone?: string | null;
   newTab?: boolean;
   onVerified?: (phone: string) => void;
+  onSelect?: (phone: string) => void;
+  selected?: string | null;
 }) {
   const { assets, prices, error, loading, refresh, wallet } = useAccountAssets();
   const [open, setOpen] = useState(false);
@@ -245,17 +249,30 @@ export function PhoneAssets({
       {primaryPhone ? (
         <div className="flex items-center justify-between gap-2 rounded-control bg-secondary px-3 py-2 text-sm">
           <span dir="ltr">{primaryPhone}</span>
-          <Badge variant="success">
-            <BadgeCheck className="me-1 size-3.5" aria-hidden />
-            شماره اصلی
-          </Badge>
+          <span className="flex items-center gap-2">
+            <Badge variant="success">
+              <BadgeCheck className="me-1 size-3.5" aria-hidden />
+              شماره اصلی
+            </Badge>
+            {onSelect ? (
+              <SelectPhoneButton
+                selected={selected === primaryPhone}
+                onClick={() => onSelect(primaryPhone)}
+              />
+            ) : null}
+          </span>
         </div>
       ) : null}
 
       {phones.length > 0 ? (
         <ul className="space-y-2">
           {phones.map((item) => (
-            <PhoneRow key={item.id} item={item} />
+            <PhoneRow
+              key={item.id}
+              item={item}
+              selected={selected === item.phone}
+              onSelect={onSelect}
+            />
           ))}
         </ul>
       ) : null}
@@ -324,14 +341,48 @@ export function PhoneAssets({
   );
 }
 
-function PhoneRow({ item }: { item: UserPhoneRecord }) {
+function SelectPhoneButton({ selected, onClick }: { selected: boolean; onClick: () => void }) {
   return (
-    <li className="flex items-center justify-between gap-2 rounded-control bg-secondary px-3 py-2 text-sm">
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        selected
+          ? 'focus-ring rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand'
+          : 'focus-ring rounded-full border border-border px-2.5 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-brand/40 hover:text-foreground'
+      }
+    >
+      {selected ? 'انتخاب‌شده' : 'انتخاب'}
+    </button>
+  );
+}
+
+function PhoneRow({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: UserPhoneRecord;
+  selected?: boolean;
+  onSelect?: (phone: string) => void;
+}) {
+  return (
+    <li
+      className={
+        selected
+          ? 'flex items-center justify-between gap-2 rounded-control bg-brand/10 px-3 py-2 text-sm ring-1 ring-brand/30'
+          : 'flex items-center justify-between gap-2 rounded-control bg-secondary px-3 py-2 text-sm'
+      }
+    >
       <span dir="ltr">{item.phone}</span>
-      <Badge variant="success">
-        <BadgeCheck className="me-1 size-3.5" aria-hidden />
-        تأییدشده
-      </Badge>
+      {onSelect ? (
+        <SelectPhoneButton selected={Boolean(selected)} onClick={() => onSelect(item.phone)} />
+      ) : (
+        <Badge variant="success">
+          <BadgeCheck className="me-1 size-3.5" aria-hidden />
+          تأییدشده
+        </Badge>
+      )}
     </li>
   );
 }

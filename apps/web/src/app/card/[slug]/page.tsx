@@ -6,10 +6,12 @@ import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { Card } from '@/components/ui/card';
 import { CardToCard } from '@/components/ui/card-to-card';
+import { ShareCard } from '@/components/share-card';
 import { TrackedContactLink } from '@/components/tracked-contact-link';
 import { getPublicBusiness } from '@/lib/server-api';
 import { SocialIcon, linkHref, linkTypeMeta } from '@/lib/link-types';
 import { SITE_NAME, SITE_URL } from '@/lib/seo';
+import QRCode from 'qrcode';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -50,6 +52,12 @@ export default async function BusinessCardPage({ params }: PageProps) {
 
   const card = business.card;
   const logo = business.media.find((item) => item.url && item.kind === 'LOGO')?.url;
+  const cardUrl = `${SITE_URL.replace(/\/$/, '')}/card/${business.slug}`;
+  const qrDataUrl = await QRCode.toDataURL(cardUrl, {
+    width: 288,
+    margin: 1,
+    color: { dark: '#111827', light: '#ffffff' },
+  });
 
   return (
     <>
@@ -191,6 +199,8 @@ export default async function BusinessCardPage({ params }: PageProps) {
               />
             </div>
           ) : null}
+
+          <ShareCard url={cardUrl} qrDataUrl={qrDataUrl} />
 
           <div className="flex flex-wrap justify-end gap-2 border-t border-border p-6">
             {business.bioLink?.isActive ? (
