@@ -7,6 +7,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -103,6 +104,14 @@ export class CreatePlanDto {
   @IsString({ each: true })
   @IsIn(LINK_TYPES as unknown as string[], { each: true })
   allowedLinkTypes?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Per-link rules: { [linkType]: { register, display } }. Overrides allowedLinkTypes.',
+  })
+  @IsOptional()
+  @IsObject()
+  linkRules?: Record<string, { register: boolean; display: boolean }>;
 
   @ApiPropertyOptional({ description: 'Base monthly price used to derive interval prices.' })
   @IsOptional()
@@ -209,6 +218,14 @@ export class UpdatePlanDto {
   @IsString({ each: true })
   @IsIn(LINK_TYPES as unknown as string[], { each: true })
   allowedLinkTypes?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Per-link rules: { [linkType]: { register, display } }. Overrides allowedLinkTypes.',
+  })
+  @IsOptional()
+  @IsObject()
+  linkRules?: Record<string, { register: boolean; display: boolean }>;
 
   @ApiPropertyOptional({ description: 'Base monthly price used to derive interval prices.' })
   @IsOptional()

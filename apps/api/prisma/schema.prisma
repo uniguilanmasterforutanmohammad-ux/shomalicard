@@ -433,6 +433,7 @@ model Plan {
   payPerUseMarkup    Int          @default(0)
   isActive           Boolean      @default(true)
   allowedLinkTypes   String[]     @default([])
+  linkRules          Json?
   paypingProductCode String?      @unique
   paypingSyncedAt    DateTime?
   createdAt          DateTime     @default(now())

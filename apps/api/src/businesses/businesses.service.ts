@@ -10,6 +10,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { businessDetailInclude, toBusinessDetail, type BusinessDetail } from './business.mapper';
+import type { LinkRules } from './link-types';
 import type {
   BusinessCardInputDto,
   BioLinkInputDto,
@@ -305,45 +306,25 @@ export class BusinessesService {
     }
     const detail = toBusinessDetail(business, (key) => this.mediaUrl(key));
     const entitlements = await this.entitlements.forBusiness(detail.id);
-    const contactInfoEnabled = entitlements.features.get('CONTACT_INFO') ?? true;
+    const rules = entitlements.linkRules;
+    const contactInfoEnabled =
+      rules.phone.display || rules.whatsapp.display || rules.website.display || rules.email.display;
     return {
       ...detail,
       contactInfoEnabled,
-      ...(contactInfoEnabled
+      card: detail.card
         ? {
-            card: detail.card
-              ? {
-                  ...detail.card,
-                  socialLinks: visibleLinks(detail.card.socialLinks, entitlements.allowedLinkTypes),
-                }
-              : null,
+            ...detail.card,
+            phone: rules.phone.display ? detail.card.phone : null,
+            whatsapp: rules.whatsapp.display ? detail.card.whatsapp : null,
+            website: rules.website.display ? detail.card.website : null,
+            email: rules.email.display ? detail.card.email : null,
+            socialLinks: visibleLinks(detail.card.socialLinks, rules),
           }
-        : {
-            card: detail.card
-              ? {
-                  ...detail.card,
-                  phone: null,
-                  whatsapp: null,
-                  website: null,
-                  email: null,
-                  address: null,
-                  bankName: null,
-                  bankCardNumber: null,
-                  bankCardHolder: null,
-                  bankSheba: null,
-                  socialLinks: [],
-                }
-              : null,
-            bioLink: detail.bioLink ? { ...detail.bioLink, links: [] } : null,
-          }),
-      ...(contactInfoEnabled && detail.bioLink
-        ? {
-            bioLink: {
-              ...detail.bioLink,
-              links: visibleLinks(detail.bioLink.links, entitlements.allowedLinkTypes),
-            },
-          }
-        : {}),
+        : null,
+      bioLink: detail.bioLink
+        ? { ...detail.bioLink, links: visibleLinks(detail.bioLink.links, rules) }
+        : null,
     };
   }
 
@@ -568,10 +549,8 @@ function linkTypesOf(links: { type?: string | null }[]): string[] {
     .filter((type): type is string => typeof type === 'string' && type.length > 0);
 }
 
-function visibleLinks<T extends { type?: string | null }>(
-  links: T[],
-  allowed: string[] | null,
-): T[] {
-  if (!allowed) return links;
-  return links.filter((link) => !link.type || allowed.includes(link.type));
+function visibleLinks<T extends { type?: string | null }>(links: T[], rules: LinkRules): T[] {
+  return links.filter(
+    (link) => !link.type || rules[link.type as keyof LinkRules]?.display !== false,
+  );
 }

@@ -406,6 +406,7 @@ export interface AdminPlan {
   features: { feature: FeatureKey; enabled: boolean }[];
   limits: { feature: FeatureKey; limit: number | null }[];
   allowedLinkTypes: string[];
+  linkRules: Record<string, { register: boolean; display: boolean }> | null;
   _count: { subscriptions: number };
 }
 

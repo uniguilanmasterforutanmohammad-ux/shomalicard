@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { normalizeLinkRules, registerableLinkTypes } from '../businesses/link-types';
 import type { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto';
 import { priceForInterval, type PlanPricingConfig } from './plan-pricing';
 
@@ -22,6 +23,7 @@ export class PlansService {
   }
 
   async create(dto: CreatePlanDto) {
+    const linkRules = dto.linkRules ? normalizeLinkRules(dto.linkRules) : null;
     const pricing: PlanPricingConfig = {
       monthlyPriceToman: dto.monthlyPriceToman ?? dto.priceToman ?? 0,
       quarterlyDiscount: dto.quarterlyDiscount ?? 0,
@@ -39,7 +41,10 @@ export class PlansService {
           priceToman: dto.priceToman ?? priceForInterval(dto.interval, pricing),
           ...pricing,
           isActive: dto.isActive ?? true,
-          allowedLinkTypes: dto.allowedLinkTypes ?? [],
+          allowedLinkTypes: linkRules
+            ? (registerableLinkTypes(linkRules) ?? [])
+            : (dto.allowedLinkTypes ?? []),
+          ...(linkRules ? { linkRules: linkRules as unknown as Prisma.InputJsonValue } : {}),
           features: dto.features?.length
             ? { create: dto.features.map((feature) => ({ ...feature })) }
             : undefined,
@@ -114,9 +119,18 @@ export class PlansService {
             ...(dto.yearlyDiscount !== undefined ? { yearlyDiscount: dto.yearlyDiscount } : {}),
             ...(dto.payPerUseMarkup !== undefined ? { payPerUseMarkup: dto.payPerUseMarkup } : {}),
             ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-            ...(dto.allowedLinkTypes !== undefined
-              ? { allowedLinkTypes: dto.allowedLinkTypes }
-              : {}),
+            ...(dto.linkRules !== undefined
+              ? {
+                  linkRules: dto.linkRules
+                    ? (normalizeLinkRules(dto.linkRules) as unknown as Prisma.InputJsonValue)
+                    : Prisma.JsonNull,
+                  allowedLinkTypes: dto.linkRules
+                    ? (registerableLinkTypes(normalizeLinkRules(dto.linkRules)) ?? [])
+                    : [],
+                }
+              : dto.allowedLinkTypes !== undefined
+                ? { allowedLinkTypes: dto.allowedLinkTypes }
+                : {}),
           },
         });
 

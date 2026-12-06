@@ -16,7 +16,6 @@ const FEATURE_KEYS: FeatureKey[] = [
   'BUSINESS_CARD',
   'BIOLINK',
   'PROFILE_PAGE',
-  'CONTACT_INFO',
   'REVIEWS',
   'RATING',
   'PHOTO_UPLOAD',
@@ -56,8 +55,7 @@ interface PlanFormState {
   isActive: boolean;
   features: Record<FeatureKey, boolean>;
   limits: Record<FeatureKey, string>;
-  linksRestricted: boolean;
-  linkTypes: Record<LinkType, boolean>;
+  linkRules: Record<LinkType, { register: boolean; display: boolean }>;
 }
 
 type Tab = 'plans' | 'pricing';
@@ -135,9 +133,12 @@ export default function AdminPlansPage() {
         description: form.description.trim() || null,
         interval: form.interval,
         isActive: form.isActive,
-        allowedLinkTypes: form.linksRestricted
-          ? LINK_TYPES.filter((meta) => form.linkTypes[meta.id]).map((meta) => meta.id)
-          : [],
+        allowedLinkTypes: LINK_TYPES.filter((meta) => form.linkRules[meta.id].register).map(
+          (meta) => meta.id,
+        ),
+        linkRules: Object.fromEntries(
+          LINK_TYPES.map((meta) => [meta.id, form.linkRules[meta.id]]),
+        ) as Record<string, { register: boolean; display: boolean }>,
         features: FEATURE_KEYS.map((feature) => ({
           feature,
           enabled: form.features[feature],
@@ -148,11 +149,6 @@ export default function AdminPlansPage() {
             form.limits[feature].trim() === '' ? null : Math.max(Number(form.limits[feature]), 0),
         })),
       };
-      if (form.linksRestricted && input.allowedLinkTypes.length === 0) {
-        setError('برای محدودکردن لینک‌ها حداقل یک نوع لینک را انتخاب کنید.');
-        setBusy(false);
-        return;
-      }
       if (form.id) await api.updatePlan(form.id, input);
       else await api.createPlan(input);
       setForm(emptyForm());
@@ -246,10 +242,7 @@ export default function AdminPlansPage() {
           plan.limits.find((item) => item.feature === feature)?.limit?.toString() ?? '',
         ]),
       ) as Record<FeatureKey, string>,
-      linksRestricted: plan.allowedLinkTypes.length > 0,
-      linkTypes: Object.fromEntries(
-        LINK_TYPES.map((meta) => [meta.id, plan.allowedLinkTypes.includes(meta.id)]),
-      ) as Record<LinkType, boolean>,
+      linkRules: rulesFromPlan(plan),
     });
   }
 
@@ -272,8 +265,9 @@ export default function AdminPlansPage() {
         <h1 className="text-2xl font-extrabold">طرح‌ها و محدودیت‌ها</h1>
         <p className="text-sm text-muted-foreground">
           قابلیت‌ها و سقف استفاده هر طرح را تعیین کنید. مقدار خالی در محدودیت یعنی نامحدود. سقف
-          «تعداد کسب‌وکار» برای هر مالک اعمال می‌شود و «نمایش راه‌های تماس» مشخص می‌کند تلفن،
-          وب‌سایت و شبکه‌های اجتماعی در صفحه عمومی نمایش داده شوند یا نه.
+          «تعداد کسب‌وکار» برای هر مالک اعمال می‌شود. برای هر نوع لینک به‌صورت جداگانه مشخص می‌کنید
+          کاربر بتواند آن را ثبت کند و/یا در صفحه عمومی نمایش داده شود؛ نمایش تلفن، واتساپ، وب‌سایت
+          و ایمیل هم از همین تنظیم پیروی می‌کند.
         </p>
       </header>
 
@@ -458,46 +452,65 @@ export default function AdminPlansPage() {
               </div>
 
               <div className="space-y-3">
-                <h3 className="text-sm font-bold">لینک‌های مجاز</h3>
-                <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-secondary px-3 py-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={!form.linksRestricted}
-                    onChange={(event) =>
-                      setForm({ ...form, linksRestricted: !event.target.checked })
-                    }
-                    className="size-4 accent-brand"
-                  />
-                  بدون محدودیت — همه لینک‌ها مجاز باشد
-                </label>
-                {form.linksRestricted ? (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {LINK_TYPES.map((meta) => (
-                      <label
-                        key={meta.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={form.linkTypes[meta.id]}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              linkTypes: { ...form.linkTypes, [meta.id]: event.target.checked },
-                            })
-                          }
-                          className="size-4 accent-brand"
-                        />
+                <h3 className="text-sm font-bold">لینک‌ها و راه‌های تماس</h3>
+                <p className="text-xs text-muted-foreground">
+                  برای هر لینک مشخص کنید کاربر بتواند آن را ثبت کند و/یا در صفحه عمومی نمایش داده
+                  شود. نمایش تلفن، واتساپ، وب‌سایت و ایمیل هم از همین‌جا کنترل می‌شود.
+                </p>
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-2 bg-secondary px-3 py-2 text-xs font-semibold text-muted-foreground">
+                    <span>نوع لینک</span>
+                    <span>ثبت توسط کاربر</span>
+                    <span>نمایش عمومی</span>
+                  </div>
+                  {LINK_TYPES.map((meta) => (
+                    <div
+                      key={meta.id}
+                      className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border px-3 py-2 text-sm"
+                    >
+                      <span className="flex items-center gap-2">
                         <SocialIcon type={meta.id} className="size-4 text-brand" />
                         {meta.label}
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    کاربران می‌توانند هر نوع لینکی (وب‌سایت، تلگرام، واتساپ و…) را اضافه کنند.
-                  </p>
-                )}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={form.linkRules[meta.id].register}
+                        onChange={(event) =>
+                          setForm({
+                            ...form,
+                            linkRules: {
+                              ...form.linkRules,
+                              [meta.id]: {
+                                ...form.linkRules[meta.id],
+                                register: event.target.checked,
+                              },
+                            },
+                          })
+                        }
+                        className="size-4 accent-brand"
+                        aria-label={`ثبت ${meta.label}`}
+                      />
+                      <input
+                        type="checkbox"
+                        checked={form.linkRules[meta.id].display}
+                        onChange={(event) =>
+                          setForm({
+                            ...form,
+                            linkRules: {
+                              ...form.linkRules,
+                              [meta.id]: {
+                                ...form.linkRules[meta.id],
+                                display: event.target.checked,
+                              },
+                            },
+                          })
+                        }
+                        className="size-4 accent-brand"
+                        aria-label={`نمایش ${meta.label}`}
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="flex gap-2">
@@ -551,9 +564,18 @@ export default function AdminPlansPage() {
                         {plan.features.filter((feature) => feature.enabled).length} قابلیت فعال
                       </span>
                       <span className="rounded-full bg-secondary px-2 py-1">
-                        {plan.allowedLinkTypes.length === 0
-                          ? 'همه لینک‌ها مجاز'
-                          : `${faNumber(plan.allowedLinkTypes.length)} نوع لینک مجاز`}
+                        {(() => {
+                          const rules = rulesFromPlan(plan);
+                          const registerCount = LINK_TYPES.filter(
+                            (meta) => rules[meta.id].register,
+                          ).length;
+                          const displayCount = LINK_TYPES.filter(
+                            (meta) => rules[meta.id].display,
+                          ).length;
+                          return `${faNumber(registerCount)} لینک قابل ثبت · ${faNumber(
+                            displayCount,
+                          )} لینک نمایشی`;
+                        })()}
                       </span>
                       <span className="rounded-full bg-secondary px-2 py-1">
                         {plan._count.subscriptions} اشتراک
@@ -775,12 +797,33 @@ function emptyForm(): PlanFormState {
       FeatureKey,
       string
     >,
-    linksRestricted: false,
-    linkTypes: Object.fromEntries(LINK_TYPES.map((meta) => [meta.id, false])) as Record<
-      LinkType,
-      boolean
-    >,
+    linkRules: defaultLinkRules(),
   };
+}
+
+function defaultLinkRules(): Record<LinkType, { register: boolean; display: boolean }> {
+  return Object.fromEntries(
+    LINK_TYPES.map((meta) => [meta.id, { register: true, display: true }]),
+  ) as Record<LinkType, { register: boolean; display: boolean }>;
+}
+
+function rulesFromPlan(plan: AdminPlan): Record<LinkType, { register: boolean; display: boolean }> {
+  const rules = defaultLinkRules();
+  if (plan.linkRules) {
+    for (const meta of LINK_TYPES) {
+      const rule = plan.linkRules[meta.id];
+      if (rule)
+        rules[meta.id] = { register: Boolean(rule.register), display: Boolean(rule.display) };
+    }
+    return rules;
+  }
+  if (plan.allowedLinkTypes.length > 0) {
+    for (const meta of LINK_TYPES) {
+      const allowed = plan.allowedLinkTypes.includes(meta.id);
+      rules[meta.id] = { register: allowed, display: allowed };
+    }
+  }
+  return rules;
 }
 
 const inputClass =

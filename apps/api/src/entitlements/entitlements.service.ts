@@ -1,5 +1,11 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { FeatureKey, PlanInterval } from '@prisma/client';
+import {
+  defaultLinkRules,
+  normalizeLinkRules,
+  registerableLinkTypes,
+  type LinkRules,
+} from '../businesses/link-types';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface BusinessEntitlements {
@@ -9,6 +15,8 @@ export interface BusinessEntitlements {
   limits: Map<FeatureKey, number | null>;
   /** null means every link type is allowed. */
   allowedLinkTypes: string[] | null;
+  /** Per-link register/display rules. */
+  linkRules: LinkRules;
 }
 
 const ACTIVE_STATUSES = ['ACTIVE', 'TRIALING', 'CANCELED'] as const;
@@ -21,6 +29,7 @@ interface PlanWithRules {
   features: { feature: FeatureKey; enabled: boolean }[];
   limits: { feature: FeatureKey; limit: number | null }[];
   allowedLinkTypes: string[];
+  linkRules?: unknown;
 }
 
 @Injectable()
@@ -68,6 +77,7 @@ export class EntitlementsService {
   }
 
   private fromPlan(plan: PlanWithRules, subscriptionId: string | null): BusinessEntitlements {
+    const linkRules = normalizeLinkRules(plan.linkRules, plan.allowedLinkTypes);
     return {
       subscriptionId,
       plan: {
@@ -78,7 +88,8 @@ export class EntitlementsService {
       },
       features: new Map(plan.features.map((feature) => [feature.feature, feature.enabled])),
       limits: new Map(plan.limits.map((limit) => [limit.feature, limit.limit ?? null])),
-      allowedLinkTypes: allowedLinkTypesOf(plan.allowedLinkTypes),
+      allowedLinkTypes: registerableLinkTypes(linkRules),
+      linkRules,
     };
   }
 
@@ -89,6 +100,7 @@ export class EntitlementsService {
       features: new Map(),
       limits: new Map(),
       allowedLinkTypes: null,
+      linkRules: defaultLinkRules(),
     };
   }
 
@@ -106,15 +118,15 @@ export class EntitlementsService {
 
   async contactInfoEnabledForBusiness(businessId: string): Promise<boolean> {
     const entitlements = await this.forBusiness(businessId);
-    return entitlements.features.get('CONTACT_INFO') ?? true;
+    return hasVisibleContact(entitlements.linkRules);
   }
 
   /**
-   * Resolves contact-info visibility for many businesses in a single query,
-   * used by the public directory listings.
+   * Resolves per-link rules for many businesses in a single query, used by the
+   * public directory and detail pages.
    */
-  async contactInfoEnabledMap(businessIds: string[]): Promise<Map<string, boolean>> {
-    const map = new Map<string, boolean>();
+  async linkRulesMap(businessIds: string[]): Promise<Map<string, LinkRules>> {
+    const map = new Map<string, LinkRules>();
     if (businessIds.length === 0) return map;
 
     const businesses = await this.prisma.business.findMany({
@@ -129,29 +141,38 @@ export class EntitlementsService {
         status: { in: [...ACTIVE_STATUSES] },
         currentPeriodEnd: { gt: new Date() },
       },
-      include: { plan: { include: { features: true, limits: true } } },
+      include: { plan: { include: { limits: true } } },
     });
 
-    const ownerVisibility = new Map<string, boolean>();
+    const ownerRules = new Map<string, LinkRules>();
+    const ownerQuota = new Map<string, number>();
     for (const subscription of subscriptions) {
-      const current = ownerVisibility.get(subscription.userId);
-      const candidate =
-        subscription.plan.features.find((feature) => feature.feature === 'CONTACT_INFO')?.enabled ??
-        true;
-      if (current === undefined || (candidate && !current)) {
-        ownerVisibility.set(subscription.userId, candidate);
+      const quota = businessQuotaOf(subscription.plan);
+      const currentQuota = ownerQuota.get(subscription.userId);
+      if (currentQuota === undefined || quota > currentQuota) {
+        ownerQuota.set(subscription.userId, quota);
+        ownerRules.set(
+          subscription.userId,
+          normalizeLinkRules(subscription.plan.linkRules, subscription.plan.allowedLinkTypes),
+        );
       }
     }
 
     const defaultPlan = await this.defaultPlan();
     const fallback = defaultPlan
-      ? (defaultPlan.features.find((feature) => feature.feature === 'CONTACT_INFO')?.enabled ??
-        true)
-      : true;
+      ? normalizeLinkRules(defaultPlan.linkRules, defaultPlan.allowedLinkTypes)
+      : defaultLinkRules();
     for (const business of businesses) {
-      map.set(business.id, ownerVisibility.get(business.ownerId) ?? fallback);
+      map.set(business.id, ownerRules.get(business.ownerId) ?? fallback);
     }
 
+    return map;
+  }
+
+  async contactInfoEnabledMap(businessIds: string[]): Promise<Map<string, boolean>> {
+    const rules = await this.linkRulesMap(businessIds);
+    const map = new Map<string, boolean>();
+    for (const [id, rule] of rules) map.set(id, hasVisibleContact(rule));
     return map;
   }
 
@@ -180,7 +201,8 @@ export class EntitlementsService {
    */
   async allowedLinkTypesForNewBusiness(): Promise<string[] | null> {
     const plan = await this.defaultPlan();
-    return plan ? allowedLinkTypesOf(plan.allowedLinkTypes) : null;
+    if (!plan) return null;
+    return registerableLinkTypes(normalizeLinkRules(plan.linkRules, plan.allowedLinkTypes));
   }
 
   async assertLinkTypesAllowedForNewBusiness(types: string[]): Promise<void> {
@@ -222,8 +244,10 @@ function assertLinkTypes(allowed: string[] | null, types: string[]): void {
   });
 }
 
-function allowedLinkTypesOf(value: string[] | undefined | null): string[] | null {
-  return value && value.length > 0 ? value : null;
+function hasVisibleContact(rules: LinkRules): boolean {
+  return (
+    rules.phone.display || rules.whatsapp.display || rules.website.display || rules.email.display
+  );
 }
 
 function businessQuotaOf(plan: {

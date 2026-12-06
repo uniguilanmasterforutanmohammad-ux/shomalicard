@@ -78,15 +78,15 @@ export class DirectoryService {
       },
     });
 
-    const contactVisibility = await this.entitlements.contactInfoEnabledMap(
-      rows.map((row) => row.id),
-    );
+    const linkRules = await this.entitlements.linkRulesMap(rows.map((row) => row.id));
 
     const mapped = rows.map((row) => {
       const rating = this.averageRating(row.reviews);
       const reviewCount = row.reviews.length;
       const boost = this.boostState(row.boosts, query);
-      const contactVisible = contactVisibility.get(row.id) !== false;
+      const rules = linkRules.get(row.id);
+      const phoneVisible = rules ? rules.phone.display : true;
+      const websiteVisible = rules ? rules.website.display : true;
 
       return {
         sortable: {
@@ -108,8 +108,8 @@ export class DirectoryService {
           city: row.city,
           category: row.category,
           headline: row.card?.headline ?? null,
-          phone: contactVisible ? (row.card?.phone ?? null) : null,
-          website: contactVisible ? (row.card?.website ?? null) : null,
+          phone: phoneVisible ? (row.card?.phone ?? null) : null,
+          website: websiteVisible ? (row.card?.website ?? null) : null,
           logoUrl: this.mediaUrl(row.media[0]?.objectKey),
           rating,
           reviewCount,

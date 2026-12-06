@@ -182,9 +182,11 @@ export function BusinessForm({
   );
   const [selectedCard, setSelectedCard] = useState<typeof initialCard>(initialCard);
   const [pendingDraft, setPendingDraft] = useState<FormState | null>(null);
+  const [hadDraft, setHadDraft] = useState(false);
   const [draftResolved, setDraftResolved] = useState(false);
   const [walletPromptOpen, setWalletPromptOpen] = useState(false);
   const [walletEnabled, setWalletEnabled] = useState<boolean | null>(null);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   const phoneOptions = useMemo(() => {
     const options = new Set<string>();
@@ -208,6 +210,7 @@ export function BusinessForm({
       draftLoaded.current = true;
       const draft = readNewDraft();
       if (draft) {
+        setHadDraft(true);
         setPendingDraft(draft);
         return;
       }
@@ -226,10 +229,16 @@ export function BusinessForm({
     api
       .walletOverview()
       .then((data) => {
-        if (!cancelled) setWalletEnabled(data.settings.enabled);
+        if (!cancelled) {
+          setWalletEnabled(data.settings.enabled);
+          setWalletBalance(data.balanceToman);
+        }
       })
       .catch(() => {
-        if (!cancelled) setWalletEnabled(true);
+        if (!cancelled) {
+          setWalletEnabled(true);
+          setWalletBalance(null);
+        }
       });
     return () => {
       cancelled = true;
@@ -240,14 +249,17 @@ export function BusinessForm({
     if (
       initial ||
       !draftResolved ||
+      !hadDraft ||
       walletEnabled === null ||
       walletEnabled === false ||
+      walletBalance === null ||
+      walletBalance > 100_000 ||
       walletPromptShown.current
     )
       return;
     walletPromptShown.current = true;
     setWalletPromptOpen(true);
-  }, [initial, draftResolved, walletEnabled]);
+  }, [initial, draftResolved, hadDraft, walletEnabled, walletBalance]);
 
   function acceptDraft() {
     if (!pendingDraft) return;

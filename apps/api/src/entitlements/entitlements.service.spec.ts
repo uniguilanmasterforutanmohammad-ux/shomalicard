@@ -199,9 +199,15 @@ describe('EntitlementsService', () => {
           code: 'free',
           name: 'رایگان',
           interval: 'MONTHLY',
-          features: [{ feature: 'CONTACT_INFO', enabled: false }],
+          features: [],
           limits: [],
           allowedLinkTypes: [],
+          linkRules: {
+            phone: { register: true, display: false },
+            whatsapp: { register: true, display: false },
+            website: { register: true, display: false },
+            email: { register: true, display: false },
+          },
         },
       },
     ]);
@@ -211,9 +217,10 @@ describe('EntitlementsService', () => {
       code: 'eco',
       name: 'اکو',
       interval: 'MONTHLY',
-      features: [{ feature: 'CONTACT_INFO', enabled: true }],
+      features: [],
       limits: [],
       allowedLinkTypes: [],
+      linkRules: null,
     });
 
     const visibility = await service.contactInfoEnabledMap(['business-1', 'business-2']);

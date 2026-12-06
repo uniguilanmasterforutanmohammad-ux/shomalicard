@@ -158,10 +158,7 @@ export function SubscriptionPanel({ onChanged }: { onChanged?: () => void }) {
             />
             <Stat label="کارت ویزیت" value={formatLimit(overview.limits.BUSINESS_CARD)} />
             <Stat label="بیولینک" value={formatLimit(overview.limits.BIOLINK)} />
-            <Stat
-              label="نمایش راه‌های تماس"
-              value={overview.features.CONTACT_INFO === false ? 'غیرفعال' : 'فعال'}
-            />
+            <Stat label="صفحه اختصاصی" value={formatLimit(overview.limits.PROFILE_PAGE)} />
           </div>
         )}
       </Card>
@@ -500,8 +497,6 @@ function planBenefits(plan: BillingPlan): string[] {
       ? 'بیولینک نامحدود'
       : `${faNumber(bioLimit)} بیولینک`,
   );
-  const contact = plan.features.find((item) => item.feature === 'CONTACT_INFO')?.enabled;
-  benefits.push(contact ? 'نمایش کامل راه‌های تماس' : 'نمایش محدود راه‌های تماس');
   for (const feature of plan.features) {
     if (!feature.enabled || feature.feature === 'CONTACT_INFO') continue;
     if (['BUSINESS', 'BUSINESS_CARD', 'BIOLINK'].includes(feature.feature)) continue;
