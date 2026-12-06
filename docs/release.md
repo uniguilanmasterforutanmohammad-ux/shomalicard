@@ -35,6 +35,8 @@ build cache on the server.
 The server runs a private `registry:2` container
 (`infra/registry/docker-compose.yml`, compose project `shomalicard-registry`)
 bound to `127.0.0.1:5000`, so it is never reachable from the internet.
+Because the server cannot reach Docker Hub, the deploy script ships the
+`registry:2` image from the local daemon the first time.
 
 `scripts/deploy.sh` opens an SSH tunnel (`127.0.0.1:5050` locally) and pushes
 the images through it. Docker uploads only layers the registry does not have

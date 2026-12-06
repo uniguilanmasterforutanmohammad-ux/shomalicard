@@ -36,14 +36,11 @@ version="$(node -p "require('./package.json').version")"
 dry_run="${DEPLOY_DRY_RUN:-0}"
 
 # ---- registry configuration ------------------------------------------------
-registry_repo="${REGISTRY:-127.0.0.1:5000}"
 registry_tunnel_port="${REGISTRY_TUNNEL_PORT:-5050}"
 registry_tunnel_target="${REGISTRY_TUNNEL_TARGET:-127.0.0.1:5000}"
 registry_push="127.0.0.1:${registry_tunnel_port}"
 registry_compose="docker compose -f '$dir/infra/registry/docker-compose.yml'"
 registry_volume="${REGISTRY_VOLUME:-shomalicard-registry-data}"
-api_image="${registry_repo}/shomalicard-api"
-web_image="${registry_repo}/shomalicard-web"
 image_tag="v${version}"
 
 # ---- live progress configuration (local only) ------------------------------
@@ -102,7 +99,7 @@ format_bytes() {
 
 image_total_bytes() {
   local total=0 img size
-  for img in "${api_image}:latest" "${web_image}:latest"; do
+  for img in shomalicard-api:latest shomalicard-web:latest; do
     size="$(docker image inspect -f '{{.Size}}' "$img" 2>/dev/null || true)"
     [[ "$size" =~ ^[0-9]+$ ]] || size=0
     total=$(( total + size ))
@@ -265,7 +262,7 @@ run_step() {
 
 # ---- deployment steps ------------------------------------------------------
 step_build() {
-  REGISTRY="$registry_repo" IMAGE_TAG=latest docker compose --profile app build api web
+  docker compose --profile app build api web
   STEP_SIZE="$(format_bytes "$(image_total_bytes)")"
   echo "image size: $STEP_SIZE"
 }
@@ -281,10 +278,24 @@ step_backup() {
   echo "backup size: $STEP_SIZE"
 }
 
+# The server often cannot reach Docker Hub (403), so ship registry:2 from the
+# local daemon once instead of relying on a pull.
+ensure_registry_image() {
+  if ssh "$host" 'docker image inspect registry:2 >/dev/null 2>&1'; then
+    return 0
+  fi
+  if ! docker image inspect registry:2 >/dev/null 2>&1; then
+    docker pull registry:2
+  fi
+  echo "shipping registry:2 to the server (Docker Hub is not reachable there)" >&2
+  docker save registry:2 | gzip -1 | ssh "$host" 'gunzip | docker load'
+}
+
 step_registry() {
   ssh "$host" "mkdir -p '$dir/infra/registry'"
   ssh "$host" "cat > '$dir/docker-compose.prod.yml'" < docker-compose.prod.yml
   ssh "$host" "cat > '$dir/infra/registry/docker-compose.yml'" < infra/registry/docker-compose.yml
+  ensure_registry_image
   ssh "$host" "$registry_compose up -d"
   local i
   for i in $(seq 1 30); do
@@ -306,10 +317,10 @@ step_transfer() {
     start_registry_tunnel
   fi
   before="$(registry_bytes)"
-  docker tag "${api_image}:latest" "${registry_push}/shomalicard-api:${image_tag}"
-  docker tag "${web_image}:latest" "${registry_push}/shomalicard-web:${image_tag}"
-  docker tag "${api_image}:latest" "${registry_push}/shomalicard-api:latest"
-  docker tag "${web_image}:latest" "${registry_push}/shomalicard-web:latest"
+  docker tag shomalicard-api:latest "${registry_push}/shomalicard-api:${image_tag}"
+  docker tag shomalicard-web:latest "${registry_push}/shomalicard-web:${image_tag}"
+  docker tag shomalicard-api:latest "${registry_push}/shomalicard-api:latest"
+  docker tag shomalicard-web:latest "${registry_push}/shomalicard-web:latest"
   docker push "${registry_push}/shomalicard-api:${image_tag}"
   docker push "${registry_push}/shomalicard-web:${image_tag}"
   docker push "${registry_push}/shomalicard-api:latest"
