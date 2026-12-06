@@ -348,7 +348,7 @@ export function BankCardAssets({
 }: {
   selectable?: boolean;
   selectedId?: string | null;
-  onSelect?: (card: UserBankCardRecord | null) => void;
+  onSelect?: (card: UserBankCardRecord | 'current' | null) => void;
   currentCard?: {
     cardNumber: string;
     bankName?: string | null;
@@ -483,13 +483,31 @@ export function BankCardAssets({
 
       {active ? (
         <div className="space-y-3">
+          {selectable ? (
+            <label className="flex cursor-pointer items-start gap-2 rounded-control bg-secondary px-3 py-2 text-sm">
+              <input
+                type="radio"
+                name="bank-card"
+                checked={selectedId === null}
+                onChange={() => onSelect?.(null)}
+                className="mt-1 size-4 accent-brand"
+              />
+              <span className="min-w-0">
+                <span className="block font-semibold">بدون کارت به کارت</span>
+                <span className="block text-xs text-muted-foreground">
+                  هیچ کارتی در این کسب‌وکار نمایش داده نشود
+                </span>
+              </span>
+            </label>
+          ) : null}
+
           {selectable && currentCard ? (
             <label className="flex cursor-pointer items-start gap-2 rounded-control bg-secondary px-3 py-2 text-sm">
               <input
                 type="radio"
                 name="bank-card"
                 checked={selectedId === 'current'}
-                onChange={() => onSelect?.(null)}
+                onChange={() => onSelect?.('current')}
                 className="mt-1 size-4 accent-brand"
               />
               <span className="min-w-0">

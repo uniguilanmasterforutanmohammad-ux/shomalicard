@@ -350,6 +350,8 @@ model BusinessCard {
   bankCardNumber  String?
   bankCardHolder  String?
   bankSheba       String?
+  bankCardInBioLink Boolean @default(false)
+  bankCardInCard    Boolean @default(false)
   socialLinks Json?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())

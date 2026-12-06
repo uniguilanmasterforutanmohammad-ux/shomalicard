@@ -100,6 +100,16 @@ export class BusinessCardInputDto {
   @MaxLength(40)
   bankSheba?: string | null;
 
+  @ApiPropertyOptional({ description: 'Show the bank card on the biolink.' })
+  @IsOptional()
+  @IsBoolean()
+  bankCardInBioLink?: boolean;
+
+  @ApiPropertyOptional({ description: 'Show the bank card on the business card.' })
+  @IsOptional()
+  @IsBoolean()
+  bankCardInCard?: boolean;
+
   @ApiPropertyOptional({ type: [LinkInputDto] })
   @IsOptional()
   @IsArray()

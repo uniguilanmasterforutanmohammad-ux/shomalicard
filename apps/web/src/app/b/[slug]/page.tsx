@@ -158,10 +158,13 @@ export default async function PublicBusinessPage({ params }: PageProps) {
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-5">
             {business.card?.isActive ? <CardSection business={business} /> : null}
-            {business.card?.isActive && business.card.bankCardNumber ? (
+            {business.card?.isActive &&
+            business.card.bankCardInCard &&
+            business.card.bankCardNumber ? (
               <BankCardSection business={business} />
             ) : null}
-            {business.bioLink?.isActive && business.bioLink.links.length > 0 ? (
+            {business.bioLink?.isActive &&
+            (business.bioLink.links.length > 0 || business.card?.bankCardInBioLink) ? (
               <BioLinkSection business={business} />
             ) : null}
             {business.profile ? <ProfileSection business={business} /> : null}
@@ -273,26 +276,41 @@ function BankCardSection({ business }: { business: BusinessDetail }) {
 function BioLinkSection({ business }: { business: BusinessDetail }) {
   const bioLink = business.bioLink;
   if (!bioLink) return null;
+  const card = business.card;
+  const showBankCard = Boolean(card?.bankCardInBioLink && card.bankCardNumber);
 
   return (
     <Card className="space-y-3 p-5">
       <ViewTracker slug={business.slug} metric="BIOLINK_VIEW" />
       <SectionHeading title={bioLink.title ?? 'بیولینک'} subtitle={bioLink.bio ?? undefined} />
-      <div className="grid gap-2">
-        {bioLink.links.map((link) => (
-          <TrackedContactLink
-            slug={business.slug}
-            key={`${link.label}-${link.url}`}
-            href={linkHref(link.type, link.url)}
-            target="_blank"
-            rel="noreferrer"
-            className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 text-sm font-semibold transition-colors hover:bg-accent"
-          >
-            <span>{link.label}</span>
-            <ExternalLink className="size-4 text-brand" aria-hidden />
-          </TrackedContactLink>
-        ))}
-      </div>
+      {bioLink.links.length > 0 ? (
+        <div className="grid gap-2">
+          {bioLink.links.map((link) => (
+            <TrackedContactLink
+              slug={business.slug}
+              key={`${link.label}-${link.url}`}
+              href={linkHref(link.type, link.url)}
+              target="_blank"
+              rel="noreferrer"
+              className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 text-sm font-semibold transition-colors hover:bg-accent"
+            >
+              <span>{link.label}</span>
+              <ExternalLink className="size-4 text-brand" aria-hidden />
+            </TrackedContactLink>
+          ))}
+        </div>
+      ) : null}
+      {showBankCard && card ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">کارت به کارت</p>
+          <CardToCard
+            number={card.bankCardNumber ?? ''}
+            holder={card.bankCardHolder ?? undefined}
+            sheba={card.bankSheba ?? undefined}
+            bank={card.bankName ?? undefined}
+          />
+        </div>
+      ) : null}
       <Link
         href={`/bio/${business.slug}`}
         className="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"

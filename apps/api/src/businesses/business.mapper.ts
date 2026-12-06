@@ -46,6 +46,8 @@ export interface BusinessDetail {
     bankCardNumber: string | null;
     bankCardHolder: string | null;
     bankSheba: string | null;
+    bankCardInBioLink: boolean;
+    bankCardInCard: boolean;
     socialLinks: LinkInputDto[];
     isActive: boolean;
   } | null;
@@ -123,6 +125,8 @@ export function toBusinessDetail(
           bankCardNumber: business.card.bankCardNumber,
           bankCardHolder: business.card.bankCardHolder,
           bankSheba: business.card.bankSheba,
+          bankCardInBioLink: business.card.bankCardInBioLink,
+          bankCardInCard: business.card.bankCardInCard,
           socialLinks: asLinks(business.card.socialLinks),
           isActive: business.card.isActive,
         }

@@ -180,6 +180,8 @@ export interface BusinessDetail {
     bankCardNumber: string | null;
     bankCardHolder: string | null;
     bankSheba: string | null;
+    bankCardInBioLink: boolean;
+    bankCardInCard: boolean;
     socialLinks: SocialLink[];
     isActive: boolean;
   } | null;
@@ -225,6 +227,8 @@ export interface BusinessInput {
     bankCardNumber?: string | null;
     bankCardHolder?: string | null;
     bankSheba?: string | null;
+    bankCardInBioLink?: boolean;
+    bankCardInCard?: boolean;
     socialLinks?: SocialLink[];
     isActive?: boolean;
   };

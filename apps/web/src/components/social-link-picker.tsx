@@ -8,6 +8,8 @@ interface Props {
   links: SocialLink[];
   /** null means every link type is allowed. */
   allowedTypes: string[] | null;
+  /** Verified phone numbers the owner may use for a "phone" link. */
+  phoneOptions?: string[];
   onChange: (index: number, field: keyof SocialLink, value: string) => void;
   onAdd: (link: SocialLink) => void;
   onRemove: (index: number) => void;
@@ -16,7 +18,14 @@ interface Props {
 const inputClass =
   'focus-ring w-full rounded-field border-line-field border-input bg-field shadow-field px-4 py-3 text-sm outline-none transition placeholder:text-muted-foreground/60';
 
-export function SocialLinkPicker({ links, allowedTypes, onChange, onAdd, onRemove }: Props) {
+export function SocialLinkPicker({
+  links,
+  allowedTypes,
+  phoneOptions = [],
+  onChange,
+  onAdd,
+  onRemove,
+}: Props) {
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   function pick(type: string) {
@@ -27,7 +36,8 @@ export function SocialLinkPicker({ links, allowedTypes, onChange, onAdd, onRemov
     }
     const meta = linkTypeMeta(type);
     if (!meta) return;
-    onAdd({ type: meta.id, label: meta.label, url: '' });
+    const url = meta.id === 'phone' ? (phoneOptions[0] ?? '') : '';
+    onAdd({ type: meta.id, label: meta.label, url });
   }
 
   return (
@@ -99,16 +109,32 @@ export function SocialLinkPicker({ links, allowedTypes, onChange, onAdd, onRemov
                     placeholder="عنوان"
                   />
                 )}
-                <input
-                  ref={(element) => {
-                    if (link.type) inputs.current[link.type] = element;
-                  }}
-                  dir="ltr"
-                  value={link.url}
-                  onChange={(event) => onChange(index, 'url', event.target.value)}
-                  className={inputClass}
-                  placeholder={meta?.placeholder ?? 'https://…'}
-                />
+                {link.type === 'phone' ? (
+                  <select
+                    dir="ltr"
+                    value={link.url}
+                    onChange={(event) => onChange(index, 'url', event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">انتخاب شماره تأییدشده</option>
+                    {phoneOptions.map((phone) => (
+                      <option key={phone} value={phone}>
+                        {phone}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    ref={(element) => {
+                      if (link.type) inputs.current[link.type] = element;
+                    }}
+                    dir="ltr"
+                    value={link.url}
+                    onChange={(event) => onChange(index, 'url', event.target.value)}
+                    className={inputClass}
+                    placeholder={meta?.placeholder ?? 'https://…'}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => onRemove(index)}

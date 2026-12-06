@@ -14,6 +14,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { CardToCard } from '@/components/ui/card-to-card';
 import { TrackedContactLink } from '@/components/tracked-contact-link';
 import { linkHref, linkTypeMeta, SocialIcon } from '@/lib/link-types';
 import { cn, faDecimal, faNumber } from '@/lib/utils';
@@ -151,6 +152,18 @@ export function BioLinkSinglePage({ business, url }: Props) {
           <p className="mt-7 w-full rounded-surface border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
             هنوز لینکی برای این بیولینک ثبت نشده است.
           </p>
+        ) : null}
+
+        {card?.bankCardInBioLink && card.bankCardNumber ? (
+          <div className="mt-6 w-full space-y-2">
+            <p className="text-sm font-semibold">کارت به کارت</p>
+            <CardToCard
+              number={card.bankCardNumber}
+              holder={card.bankCardHolder ?? undefined}
+              sheba={card.bankSheba ?? undefined}
+              bank={card.bankName ?? undefined}
+            />
+          </div>
         ) : null}
 
         {card ? (

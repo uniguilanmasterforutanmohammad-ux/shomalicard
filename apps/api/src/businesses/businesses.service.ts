@@ -505,6 +505,10 @@ export class BusinessesService {
       ...(input?.bankCardNumber !== undefined ? { bankCardNumber: input.bankCardNumber } : {}),
       ...(input?.bankCardHolder !== undefined ? { bankCardHolder: input.bankCardHolder } : {}),
       ...(input?.bankSheba !== undefined ? { bankSheba: input.bankSheba } : {}),
+      ...(input?.bankCardInBioLink !== undefined
+        ? { bankCardInBioLink: input.bankCardInBioLink }
+        : {}),
+      ...(input?.bankCardInCard !== undefined ? { bankCardInCard: input.bankCardInCard } : {}),
       ...(input?.socialLinks !== undefined
         ? { socialLinks: input.socialLinks as unknown as Prisma.InputJsonValue }
         : {}),

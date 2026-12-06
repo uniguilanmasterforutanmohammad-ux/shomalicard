@@ -176,7 +176,12 @@ export function BusinessForm({
   const [form, setForm] = useState<FormState>(() => toFormState(initial));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [cardToCardEnabled, setCardToCardEnabled] = useState(Boolean(initialCard));
+  const [showCardInBioLink, setShowCardInBioLink] = useState(
+    Boolean(initial?.card?.bankCardInBioLink),
+  );
+  const [showCardInCard, setShowCardInCard] = useState(
+    initial?.card?.bankCardInCard ?? Boolean(initialCard),
+  );
   const [selectedCardId, setSelectedCardId] = useState<string | null>(
     initialCard ? 'current' : null,
   );
@@ -293,8 +298,11 @@ export function BusinessForm({
     }));
   }
 
-  function selectCard(card: UserBankCardRecord | null) {
-    if (card) {
+  function selectCard(card: UserBankCardRecord | 'current' | null) {
+    if (card === 'current') {
+      setSelectedCardId('current');
+      setSelectedCard(initialCard);
+    } else if (card) {
       setSelectedCardId(card.id);
       setSelectedCard({
         cardNumber: card.cardNumber,
@@ -303,14 +311,6 @@ export function BusinessForm({
         sheba: card.sheba,
       });
     } else {
-      setSelectedCardId('current');
-      setSelectedCard(initialCard);
-    }
-  }
-
-  function toggleCardToCard(value: boolean) {
-    setCardToCardEnabled(value);
-    if (!value) {
       setSelectedCardId(null);
       setSelectedCard(null);
     }
@@ -356,10 +356,12 @@ export function BusinessForm({
         website: nullable(form.website),
         email: nullable(form.email),
         address: nullable(form.address),
-        bankName: cardToCardEnabled ? (selectedCard?.bankName ?? null) : null,
-        bankCardNumber: cardToCardEnabled ? (selectedCard?.cardNumber ?? null) : null,
-        bankCardHolder: cardToCardEnabled ? (selectedCard?.holderName ?? null) : null,
-        bankSheba: cardToCardEnabled ? (selectedCard?.sheba ?? null) : null,
+        bankName: selectedCard?.bankName ?? null,
+        bankCardNumber: selectedCard?.cardNumber ?? null,
+        bankCardHolder: selectedCard?.holderName ?? null,
+        bankSheba: selectedCard?.sheba ?? null,
+        bankCardInBioLink: selectedCard ? showCardInBioLink : false,
+        bankCardInCard: selectedCard ? showCardInCard : false,
         isActive: true,
       },
       bioLink: {
@@ -611,6 +613,7 @@ export function BusinessForm({
         <SocialLinkPicker
           links={form.links}
           allowedTypes={allowedLinkTypes}
+          phoneOptions={phoneOptions}
           onChange={updateLink}
           onAdd={addLink}
           onRemove={removeLink}
@@ -620,10 +623,30 @@ export function BusinessForm({
           selectedId={selectedCardId}
           onSelect={selectCard}
           currentCard={initialCard}
-          enabled={cardToCardEnabled}
-          onEnabledChange={toggleCardToCard}
           onVerified={refreshAccountAssets}
         />
+        {selectedCard ? (
+          <div className="grid gap-2 rounded-control border border-border p-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={showCardInBioLink}
+                onChange={(event) => setShowCardInBioLink(event.target.checked)}
+                className="size-4 accent-brand"
+              />
+              نمایش در بیولینک
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={showCardInCard}
+                onChange={(event) => setShowCardInCard(event.target.checked)}
+                className="size-4 accent-brand"
+              />
+              نمایش در کارت ویزیت
+            </label>
+          </div>
+        ) : null}
       </section>
 
       <section className="card-surface space-y-4 p-5">
