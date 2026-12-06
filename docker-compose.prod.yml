@@ -61,7 +61,7 @@ services:
     restart: 'no'
 
   api:
-    image: shomalicard-api:latest
+    image: ${REGISTRY:-127.0.0.1:5000}/shomalicard-api:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: [.env.production]
     environment:
@@ -87,7 +87,7 @@ services:
       - '3001'
 
   web:
-    image: shomalicard-web:latest
+    image: ${REGISTRY:-127.0.0.1:5000}/shomalicard-web:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       API_INTERNAL_URL: http://api:3001

@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Build the current checkout and ship it to the production server.
 #
+# Images are pushed to a private registry that runs on the server and is bound
+# to loopback only (see infra/registry/docker-compose.yml). The push goes
+# through an SSH tunnel, so Docker only uploads layers the registry does not
+# have yet: the first deploy transfers the full image set, later deploys only
+# the changed layers. The server then pulls the images over loopback.
+#
 # Safety rules enforced here:
 #   - the database is backed up before any migration runs
 #   - only `prisma migrate deploy` is used (never reset/push)
 #   - the alooshomal stack is never touched (separate compose project)
+#   - the registry is never exposed outside the server
 #
 # Live progress UI (local only):
 #   When run in an interactive terminal, a live progress bar shows every step
@@ -17,6 +24,7 @@
 #   DEPLOY_PROGRESS=0 scripts/deploy.sh        # plain, line-by-line output
 #   DEPLOY_DRY_RUN=1 scripts/deploy.sh         # preview the progress bar only
 #   DEPLOY_HOST=root@1.2.3.4 scripts/deploy.sh
+#   REGISTRY_GC=1 scripts/deploy.sh            # also garbage-collect the registry
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -26,6 +34,17 @@ dir="${DEPLOY_DIR:-/var/www/main.shomalicard.ir}"
 compose="docker compose --env-file .env.production -f docker-compose.prod.yml"
 version="$(node -p "require('./package.json').version")"
 dry_run="${DEPLOY_DRY_RUN:-0}"
+
+# ---- registry configuration ------------------------------------------------
+registry_repo="${REGISTRY:-127.0.0.1:5000}"
+registry_tunnel_port="${REGISTRY_TUNNEL_PORT:-5050}"
+registry_tunnel_target="${REGISTRY_TUNNEL_TARGET:-127.0.0.1:5000}"
+registry_push="127.0.0.1:${registry_tunnel_port}"
+registry_compose="docker compose -f '$dir/infra/registry/docker-compose.yml'"
+registry_volume="${REGISTRY_VOLUME:-shomalicard-registry-data}"
+api_image="${registry_repo}/shomalicard-api"
+web_image="${registry_repo}/shomalicard-web"
+image_tag="v${version}"
 
 # ---- live progress configuration (local only) ------------------------------
 progress_mode="${DEPLOY_PROGRESS:-auto}"
@@ -40,10 +59,11 @@ fi
 
 BAR_WIDTH=32
 STEP_INDEX=0
-STEP_TOTAL=7
+STEP_TOTAL=8
 CURRENT_PCT=0
 STEP_START=0
 TICKER_PID=""
+TUNNEL_PID=""
 START_TS="$(date +%s)"
 LOG_FILE="$(mktemp -t shomalicard-deploy.XXXXXX.log)"
 SIZE_FILE="$(mktemp -t shomalicard-deploy-size.XXXXXX)"
@@ -52,6 +72,7 @@ declare -a STEP_RESULTS=()
 
 cleanup() {
   stop_ticker
+  stop_registry_tunnel
   rm -f "$LOG_FILE" "$SIZE_FILE"
 }
 trap cleanup EXIT
@@ -81,7 +102,7 @@ format_bytes() {
 
 image_total_bytes() {
   local total=0 img size
-  for img in shomalicard-api:latest shomalicard-web:latest; do
+  for img in "${api_image}:latest" "${web_image}:latest"; do
     size="$(docker image inspect -f '{{.Size}}' "$img" 2>/dev/null || true)"
     [[ "$size" =~ ^[0-9]+$ ]] || size=0
     total=$(( total + size ))
@@ -89,13 +110,51 @@ image_total_bytes() {
   printf '%d' "$total"
 }
 
+# Bytes currently stored in the registry volume (compressed layers on disk).
+registry_bytes() {
+  local kb
+  kb="$(ssh "$host" "docker run --rm -v '$registry_volume':/d:ro registry:2 du -sk /d 2>/dev/null | cut -f1" || true)"
+  [[ "$kb" =~ ^[0-9]+$ ]] || kb=0
+  printf '%d' $(( kb * 1024 ))
+}
+
+stop_registry_tunnel() {
+  if [[ -n "${TUNNEL_PID:-}" ]]; then
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+    TUNNEL_PID=""
+  fi
+}
+
+start_registry_tunnel() {
+  stop_registry_tunnel
+  ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+    -L "127.0.0.1:${registry_tunnel_port}:${registry_tunnel_target}" "$host" &
+  TUNNEL_PID=$!
+  local i
+  for i in $(seq 1 50); do
+    if (exec 3<>"/dev/tcp/127.0.0.1/${registry_tunnel_port}") 2>/dev/null; then
+      exec 3>&-
+      return 0
+    fi
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      echo "ssh tunnel to the registry failed to start" >&2
+      TUNNEL_PID=""
+      return 1
+    fi
+    sleep 0.2
+  done
+  echo "timed out waiting for the registry tunnel" >&2
+  return 1
+}
+
 # demo_size <step-index> — sample sizes for DEPLOY_DRY_RUN previews.
 demo_size() {
   case "$1" in
     1) printf '%s' "1.24 GB" ;;
     2) printf '%s' "48 MB" ;;
-    3) printf '%s' "412 MB" ;;
-    7) printf '%s' "دیسک 38G/80G (48%)" ;;
+    4) printf '%s' "32 MB" ;;
+    8) printf '%s' "دیسک 38G/80G (48%)" ;;
     *) printf '%s' "" ;;
   esac
 }
@@ -206,7 +265,7 @@ run_step() {
 
 # ---- deployment steps ------------------------------------------------------
 step_build() {
-  docker compose --profile app build api web
+  REGISTRY="$registry_repo" IMAGE_TAG=latest docker compose --profile app build api web
   STEP_SIZE="$(format_bytes "$(image_total_bytes)")"
   echo "image size: $STEP_SIZE"
 }
@@ -222,28 +281,44 @@ step_backup() {
   echo "backup size: $STEP_SIZE"
 }
 
+step_registry() {
+  ssh "$host" "mkdir -p '$dir/infra/registry'"
+  ssh "$host" "cat > '$dir/docker-compose.prod.yml'" < docker-compose.prod.yml
+  ssh "$host" "cat > '$dir/infra/registry/docker-compose.yml'" < infra/registry/docker-compose.yml
+  ssh "$host" "$registry_compose up -d"
+  local i
+  for i in $(seq 1 30); do
+    if ssh "$host" 'curl -fsS -o /dev/null http://127.0.0.1:5000/v2/' 2>/dev/null; then
+      break
+    fi
+    if (( i == 30 )); then
+      echo "registry did not become ready on the server" >&2
+      return 1
+    fi
+    sleep 1
+  done
+  start_registry_tunnel
+}
+
 step_transfer() {
-  local bytes=""
-  if command -v pv >/dev/null 2>&1; then
-    docker save shomalicard-api:latest shomalicard-web:latest \
-      | gzip -1 \
-      | pv -b -f 2>"$SIZE_FILE" \
-      | ssh "$host" 'gunzip | docker load'
-    bytes="$(tr '\r' '\n' < "$SIZE_FILE" 2>/dev/null | tail -n 1 | tr -cd '0-9')"
-  else
-    docker save shomalicard-api:latest shomalicard-web:latest \
-      | gzip -1 \
-      | tee >(wc -c > "$SIZE_FILE") \
-      | ssh "$host" 'gunzip | docker load'
-    for _ in $(seq 1 20); do
-      [[ -s "$SIZE_FILE" ]] && break
-      sleep 0.05
-    done
-    bytes="$(tr -cd '0-9' < "$SIZE_FILE" 2>/dev/null)"
+  local before after
+  if [[ -z "$TUNNEL_PID" ]] || ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+    start_registry_tunnel
   fi
-  [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
-  STEP_SIZE="$(format_bytes "$bytes")"
-  echo "transferred: $STEP_SIZE"
+  before="$(registry_bytes)"
+  docker tag "${api_image}:latest" "${registry_push}/shomalicard-api:${image_tag}"
+  docker tag "${web_image}:latest" "${registry_push}/shomalicard-web:${image_tag}"
+  docker tag "${api_image}:latest" "${registry_push}/shomalicard-api:latest"
+  docker tag "${web_image}:latest" "${registry_push}/shomalicard-web:latest"
+  docker push "${registry_push}/shomalicard-api:${image_tag}"
+  docker push "${registry_push}/shomalicard-web:${image_tag}"
+  docker push "${registry_push}/shomalicard-api:latest"
+  docker push "${registry_push}/shomalicard-web:latest"
+  after="$(registry_bytes)"
+  (( after > before )) || after="$before"
+  STEP_SIZE="$(format_bytes $(( after - before )))"
+  echo "pushed: $STEP_SIZE of new registry data"
+  ssh "$host" "cd '$dir' && $compose pull api web"
 }
 
 step_migrate() {
@@ -270,6 +345,13 @@ step_health() {
 
 step_prune() {
   ssh "$host" 'docker image prune -f >/dev/null && docker builder prune -f >/dev/null'
+  if [[ "${REGISTRY_GC:-0}" == "1" ]]; then
+    ssh "$host" "$registry_compose stop registry >/dev/null && \
+      docker run --rm --entrypoint registry -e REGISTRY_STORAGE_DELETE_ENABLED=true \
+        -v '$registry_volume':/var/lib/registry registry:2 \
+        garbage-collect /etc/docker/registry/config.yml >/dev/null && \
+      $registry_compose start registry >/dev/null"
+  fi
   local disk
   disk="$(ssh "$host" "df -h --output=used,size,pcent '$dir' 2>/dev/null | tail -n 1" || true)"
   disk="$(printf '%s' "$disk" | tr -s ' ' | sed 's/^ //;s/ $//')"
@@ -288,13 +370,14 @@ else
   echo "==> deploying v${version} to ${host}:${dir}"
 fi
 
-run_step "ساخت ایمیج‌ها"            45 step_build
-run_step "بکاپ دیتابیس پروداکشن"    8  step_backup
-run_step "انتقال ایمیج‌ها به سرور"   32 step_transfer
-run_step "اعمال مهاجرت‌های دیتابیس"  8  step_migrate
-run_step "ری‌استارت api و web"       3  step_restart
-run_step "بررسی سلامت سرویس"        3  step_health
-run_step "پاک‌سازی ایمیج‌های قدیمی"  1  step_prune
+run_step "ساخت ایمیج‌ها"             45 step_build
+run_step "بکاپ دیتابیس پروداکشن"     8  step_backup
+run_step "آماده‌سازی سرور"            2  step_registry
+run_step "انتقال ایمیج‌ها به رجیستری" 27 step_transfer
+run_step "اعمال مهاجرت‌های دیتابیس"   8  step_migrate
+run_step "ری‌استارت api و web"        3  step_restart
+run_step "بررسی سلامت سرویس"          3  step_health
+run_step "پاک‌سازی ایمیج‌های قدیمی"    4  step_prune
 
 total=$(( $(date +%s) - START_TS ))
 if (( progress_mode )); then

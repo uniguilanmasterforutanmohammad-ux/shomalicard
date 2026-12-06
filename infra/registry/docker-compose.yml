@@ -1,0 +1,22 @@
+name: shomalicard-registry
+
+# Private image registry used by scripts/deploy.sh.
+#
+# It listens on 127.0.0.1:5000 only, so it is never reachable from the
+# internet. The deploy script opens an SSH tunnel to it, pushes the images
+# (Docker only uploads layers the registry does not have yet) and then the
+# server pulls them back over loopback.
+services:
+  registry:
+    image: registry:2
+    restart: unless-stopped
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: 'true'
+    volumes:
+      - registry-data:/var/lib/registry
+    ports:
+      - '127.0.0.1:5000:5000'
+
+volumes:
+  registry-data:
+    name: shomalicard-registry-data
