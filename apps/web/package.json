@@ -1,6 +1,6 @@
 {
   "name": "@shomalicard/web",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "private": true,
   "scripts": {
     "dev": "next dev -p ${WEB_PORT:-3000}",
