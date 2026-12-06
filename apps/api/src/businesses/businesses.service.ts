@@ -139,11 +139,15 @@ export class BusinessesService {
       this.resolveCategory(dto.categorySlug),
     ]);
     const slug = await this.uniqueNumericSlug();
-    const cardPhone = await this.resolveCardPhone(userId, dto.card?.phone);
+    const cardPhones = await this.resolveCardPhones(
+      userId,
+      dto.card?.phones ?? (dto.card?.phone ? [dto.card.phone] : null),
+    );
     const cardInput = {
       ...(dto.card ?? {}),
       headline: dto.card?.headline?.trim() || dto.name.trim(),
-      phone: cardPhone,
+      phone: cardPhones[0] ?? null,
+      phones: cardPhones,
     };
 
     const business = await this.prisma.business.create({
@@ -187,11 +191,15 @@ export class BusinessesService {
       data.category = categoryId ? { connect: { id: categoryId } } : { disconnect: true };
     }
     if (dto.card) {
-      const cardPhone = await this.resolveCardPhone(userId, dto.card.phone);
+      const cardPhones = await this.resolveCardPhones(
+        userId,
+        dto.card.phones ?? (dto.card.phone ? [dto.card.phone] : null),
+      );
+      const cardInput = { ...dto.card, phone: cardPhones[0] ?? null, phones: cardPhones };
       data.card = {
         upsert: {
-          create: this.cardData({ ...dto.card, phone: cardPhone }),
-          update: this.cardData({ ...dto.card, phone: cardPhone }),
+          create: this.cardData(cardInput),
+          update: this.cardData(cardInput),
         },
       };
     }
@@ -316,6 +324,7 @@ export class BusinessesService {
         ? {
             ...detail.card,
             phone: rules.phone.display ? detail.card.phone : null,
+            phones: rules.phone.display ? detail.card.phones : [],
             whatsapp: rules.whatsapp.display ? detail.card.whatsapp : null,
             website: rules.website.display ? detail.card.website : null,
             email: rules.email.display ? detail.card.email : null,
@@ -449,30 +458,44 @@ export class BusinessesService {
    * profile phones. Anything else is rejected so biolinks only expose verified
    * contact numbers.
    */
-  private async resolveCardPhone(
-    userId: string,
-    requested?: string | null,
-  ): Promise<string | null> {
+  private async resolveCardPhones(userId: string, requested?: string[] | null): Promise<string[]> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { phone: true },
     });
     const loginPhone = user?.phone ?? null;
-    const normalized = requested?.replace(/\D/g, '') ?? null;
-    if (!normalized) return loginPhone;
-    if (loginPhone && normalized === loginPhone.replace(/\D/g, '')) return loginPhone;
-
-    const verified = await this.prisma.userPhone.findFirst({
-      where: { userId, phone: normalized },
-      select: { phone: true },
-    });
-    if (!verified) {
+    const normalized = Array.from(
+      new Set(
+        (requested ?? [])
+          .map((value) => value?.replace(/\D/g, '') ?? '')
+          .filter((value) => value.length > 0),
+      ),
+    );
+    if (normalized.length === 0) return loginPhone ? [loginPhone] : [];
+    if (normalized.length > 10) {
       throw new BadRequestException({
-        code: 'PHONE_NOT_VERIFIED',
-        message: 'این شماره در پروفایل تأییدشده شما نیست. ابتدا آن را در پروفایل تأیید کنید.',
+        code: 'TOO_MANY_PHONES',
+        message: 'حداکثر ۱۰ شماره می‌توانید برای کارت ویزیت انتخاب کنید.',
       });
     }
-    return verified.phone;
+
+    const verified = await this.prisma.userPhone.findMany({
+      where: { userId, phone: { in: normalized } },
+      select: { phone: true },
+    });
+    const verifiedSet = new Set(verified.map((row) => row.phone));
+    const loginNormalized = loginPhone?.replace(/\D/g, '') ?? null;
+
+    return normalized.map((value) => {
+      if (loginNormalized && value === loginNormalized) return loginPhone as string;
+      if (!verifiedSet.has(value)) {
+        throw new BadRequestException({
+          code: 'PHONE_NOT_VERIFIED',
+          message: 'این شماره در پروفایل تأییدشده شما نیست. ابتدا آن را در پروفایل تأیید کنید.',
+        });
+      }
+      return value;
+    });
   }
 
   /** Business URLs are a short, unique 5-digit number chosen by the server. */
@@ -497,6 +520,7 @@ export class BusinessesService {
       ...(input?.headline !== undefined ? { headline: input.headline } : {}),
       ...(input?.about !== undefined ? { about: input.about } : {}),
       ...(input?.phone !== undefined ? { phone: input.phone } : {}),
+      ...(input?.phones !== undefined ? { phones: input.phones ?? [] } : {}),
       ...(input?.whatsapp !== undefined ? { whatsapp: input.whatsapp } : {}),
       ...(input?.website !== undefined ? { website: input.website } : {}),
       ...(input?.email !== undefined ? { email: input.email } : {}),

@@ -51,6 +51,7 @@ export default async function BusinessCardPage({ params }: PageProps) {
   if (!business || !business.card?.isActive) notFound();
 
   const card = business.card;
+  const cardPhones = card.phones?.length ? card.phones : card.phone ? [card.phone] : [];
   const logo = business.media.find((item) => item.url && item.kind === 'LOGO')?.url;
   const cardUrl = `${SITE_URL.replace(/\/$/, '')}/card/${business.slug}`;
   const qrDataUrl = await QRCode.toDataURL(cardUrl, {
@@ -95,10 +96,11 @@ export default async function BusinessCardPage({ params }: PageProps) {
           </div>
 
           <div className="space-y-2 border-t border-border p-6 text-sm">
-            {card.phone ? (
+            {cardPhones.map((phone) => (
               <TrackedContactLink
+                key={phone}
                 slug={business.slug}
-                href={`tel:${card.phone}`}
+                href={`tel:${phone}`}
                 className="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-control bg-secondary px-4 py-3 transition-colors hover:bg-accent"
               >
                 <span className="inline-flex items-center gap-2 text-muted-foreground">
@@ -106,10 +108,10 @@ export default async function BusinessCardPage({ params }: PageProps) {
                   تلفن
                 </span>
                 <span dir="ltr" className="font-semibold">
-                  {card.phone}
+                  {phone}
                 </span>
               </TrackedContactLink>
-            ) : null}
+            ))}
             {card.whatsapp ? (
               <TrackedContactLink
                 slug={business.slug}

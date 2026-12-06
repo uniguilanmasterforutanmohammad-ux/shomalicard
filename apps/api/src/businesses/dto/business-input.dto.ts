@@ -52,6 +52,17 @@ export class BusinessCardInputDto {
   @MaxLength(30)
   phone?: string | null;
 
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['09123456789', '02122334455'],
+    description: 'All verified phones to show on the business card (first one is primary).',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(30, { each: true })
+  phones?: string[] | null;
+
   @ApiPropertyOptional({ example: '09123456789' })
   @IsOptional()
   @IsString()

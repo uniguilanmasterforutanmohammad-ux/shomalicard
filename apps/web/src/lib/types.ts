@@ -172,6 +172,7 @@ export interface BusinessDetail {
     headline: string | null;
     about: string | null;
     phone: string | null;
+    phones: string[];
     whatsapp: string | null;
     website: string | null;
     email: string | null;
@@ -219,6 +220,7 @@ export interface BusinessInput {
     headline?: string | null;
     about?: string | null;
     phone?: string | null;
+    phones?: string[] | null;
     whatsapp?: string | null;
     website?: string | null;
     email?: string | null;

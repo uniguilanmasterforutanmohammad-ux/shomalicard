@@ -123,13 +123,13 @@ export function PhoneAssets({
   newTab = false,
   onVerified,
   onSelect,
-  selected,
+  selectedPhones = [],
 }: {
   primaryPhone?: string | null;
   newTab?: boolean;
   onVerified?: (phone: string) => void;
   onSelect?: (phone: string) => void;
-  selected?: string | null;
+  selectedPhones?: string[];
 }) {
   const { assets, prices, error, loading, refresh, wallet } = useAccountAssets();
   const [open, setOpen] = useState(false);
@@ -256,7 +256,7 @@ export function PhoneAssets({
             </Badge>
             {onSelect ? (
               <SelectPhoneButton
-                selected={selected === primaryPhone}
+                selected={selectedPhones.includes(primaryPhone)}
                 onClick={() => onSelect(primaryPhone)}
               />
             ) : null}
@@ -270,7 +270,7 @@ export function PhoneAssets({
             <PhoneRow
               key={item.id}
               item={item}
-              selected={selected === item.phone}
+              selected={selectedPhones.includes(item.phone)}
               onSelect={onSelect}
             />
           ))}

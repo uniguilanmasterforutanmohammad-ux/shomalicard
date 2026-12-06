@@ -25,7 +25,7 @@ interface FormState {
   citySlug: string;
   categorySlug: string;
   headline: string;
-  phone: string;
+  phones: string[];
   whatsapp: string;
   website: string;
   email: string;
@@ -56,7 +56,11 @@ function toFormState(initial?: BusinessDetail | null): FormState {
     citySlug: initial?.city?.slug ?? '',
     categorySlug: initial?.category?.slug ?? '',
     headline: initial?.card?.headline ?? initial?.name ?? '',
-    phone: initial?.card?.phone ?? '',
+    phones: initial?.card?.phones?.length
+      ? initial.card.phones
+      : initial?.card?.phone
+        ? [initial.card.phone]
+        : [],
     whatsapp: initial?.card?.whatsapp ?? '',
     website: initial?.card?.website ?? '',
     email: initial?.card?.email ?? '',
@@ -77,11 +81,16 @@ function readNewDraft(): FormState | null {
     const raw =
       window.localStorage.getItem(NEW_DRAFT_KEY) ?? window.sessionStorage.getItem(NEW_DRAFT_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<FormState>;
+    const parsed = JSON.parse(raw) as Partial<FormState> & { phone?: string };
     if (!parsed || typeof parsed.name !== 'string') return null;
     const draft: FormState = {
       ...toFormState(null),
       ...parsed,
+      phones: Array.isArray(parsed.phones)
+        ? parsed.phones
+        : typeof parsed.phone === 'string' && parsed.phone
+          ? [parsed.phone]
+          : [],
       links: Array.isArray(parsed.links) ? parsed.links : [],
     };
     if (isFormEmpty(draft)) return null;
@@ -114,7 +123,6 @@ function isFormEmpty(form: FormState): boolean {
     'citySlug',
     'categorySlug',
     'headline',
-    'phone',
     'whatsapp',
     'website',
     'email',
@@ -125,7 +133,9 @@ function isFormEmpty(form: FormState): boolean {
     'profileAbout',
   ];
   return (
-    textFields.every((key) => String(form[key] ?? '').trim() === '') && form.links.length === 0
+    textFields.every((key) => String(form[key] ?? '').trim() === '') &&
+    form.phones.length === 0 &&
+    form.links.length === 0
   );
 }
 
@@ -196,15 +206,17 @@ export function BusinessForm({
   const phoneOptions = useMemo(() => {
     const options = new Set<string>();
     if (userPhone) options.add(userPhone);
-    if (form.phone) options.add(form.phone);
+    for (const phone of form.phones) options.add(phone);
     for (const item of accountAssets?.phones ?? []) options.add(item.phone);
     return Array.from(options);
-  }, [userPhone, form.phone, accountAssets]);
+  }, [userPhone, form.phones, accountAssets]);
 
   useEffect(() => {
-    if (form.phone || !userPhone) return;
-    setForm((current) => (current.phone ? current : { ...current, phone: userPhone }));
-  }, [form.phone, userPhone]);
+    if (form.phones.length > 0 || !userPhone) return;
+    setForm((current) =>
+      current.phones.length > 0 ? current : { ...current, phones: [userPhone] },
+    );
+  }, [form.phones, userPhone]);
 
   const draftLoaded = useRef(false);
   const walletPromptShown = useRef(false);
@@ -325,6 +337,21 @@ export function BusinessForm({
     }));
   }
 
+  function togglePhone(phone: string) {
+    setForm((current) => ({
+      ...current,
+      phones: current.phones.includes(phone)
+        ? current.phones.filter((item) => item !== phone)
+        : [...current.phones, phone],
+    }));
+  }
+
+  function addPhone(phone: string) {
+    setForm((current) =>
+      current.phones.includes(phone) ? current : { ...current, phones: [...current.phones, phone] },
+    );
+  }
+
   function addLink(link: SocialLink = emptyLink()) {
     setForm((current) => ({ ...current, links: [...current.links, link] }));
   }
@@ -351,7 +378,8 @@ export function BusinessForm({
       card: {
         headline: nullable(form.headline) ?? name,
         about: null,
-        phone: nullable(form.phone) ?? userPhone ?? null,
+        phone: form.phones[0] ?? userPhone ?? null,
+        phones: form.phones.length > 0 ? form.phones : userPhone ? [userPhone] : [],
         whatsapp: nullable(form.whatsapp),
         website: nullable(form.website),
         email: nullable(form.email),
@@ -514,21 +542,24 @@ export function BusinessForm({
               placeholder="کافه تخصصی قهوه"
             />
           </Field>
-          <Field label="تلفن" hint="فقط شماره‌های تأییدشده پروفایل">
+          <Field label="تلفن" hint="می‌توانید چند شماره تأییدشده را همزمان نمایش دهید">
             {phoneOptions.length > 0 ? (
-              <select
-                dir="ltr"
-                value={form.phone}
-                onChange={(event) => set('phone', event.target.value)}
-                className={inputClass}
-              >
-                <option value="">انتخاب شماره</option>
+              <div className="space-y-1 rounded-field border-line-field border-input bg-field p-2 shadow-field">
                 {phoneOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
+                  <label
+                    key={option}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-control px-1 py-1 text-sm"
+                  >
+                    <span dir="ltr">{option}</span>
+                    <input
+                      type="checkbox"
+                      checked={form.phones.includes(option)}
+                      onChange={() => togglePhone(option)}
+                      className="size-4 accent-brand"
+                    />
+                  </label>
                 ))}
-              </select>
+              </div>
             ) : (
               <input
                 dir="ltr"
@@ -582,11 +613,11 @@ export function BusinessForm({
         </Field>
         <PhoneAssets
           primaryPhone={userPhone}
-          selected={form.phone}
-          onSelect={(phone) => set('phone', phone)}
+          selectedPhones={form.phones}
+          onSelect={togglePhone}
           onVerified={(verifiedPhone) => {
             refreshAccountAssets();
-            if (verifiedPhone) set('phone', verifiedPhone);
+            if (verifiedPhone) addPhone(verifiedPhone);
           }}
         />
       </section>

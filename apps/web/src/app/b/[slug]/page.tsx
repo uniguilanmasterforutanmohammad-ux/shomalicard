@@ -188,6 +188,7 @@ export default async function PublicBusinessPage({ params }: PageProps) {
 function CardSection({ business }: { business: BusinessDetail }) {
   const card = business.card;
   if (!card) return null;
+  const cardPhones = card.phones?.length ? card.phones : card.phone ? [card.phone] : [];
 
   return (
     <Card className="space-y-3 p-5">
@@ -195,15 +196,16 @@ function CardSection({ business }: { business: BusinessDetail }) {
       <SectionHeading title="کارت ویزیت" subtitle={card.headline ?? undefined} />
       {card.about ? <p className="text-sm leading-7 text-muted-foreground">{card.about}</p> : null}
       <div className="grid gap-2 text-sm sm:grid-cols-2">
-        {card.phone ? (
+        {cardPhones.map((phone) => (
           <InfoRow
+            key={phone}
             slug={business.slug}
             label="تلفن"
-            value={card.phone}
-            href={`tel:${card.phone}`}
+            value={phone}
+            href={`tel:${phone}`}
             ltr
           />
-        ) : null}
+        ))}
         {card.whatsapp ? (
           <InfoRow
             slug={business.slug}

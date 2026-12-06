@@ -253,7 +253,15 @@ export default function AdminBusinessDetailPage() {
               <>
                 <dl className="grid gap-3 sm:grid-cols-2">
                   <Info label="عنوان" value={business.card.headline ?? '—'} />
-                  <Info label="تلفن" value={business.card.phone ?? '—'} ltr />
+                  <Info
+                    label="تلفن"
+                    value={
+                      business.card.phones?.length
+                        ? business.card.phones.join(' · ')
+                        : (business.card.phone ?? '—')
+                    }
+                    ltr
+                  />
                   <Info label="واتساپ" value={business.card.whatsapp ?? '—'} ltr />
                   <Info label="وب‌سایت" value={business.card.website ?? '—'} ltr />
                   <Info label="ایمیل" value={business.card.email ?? '—'} ltr />

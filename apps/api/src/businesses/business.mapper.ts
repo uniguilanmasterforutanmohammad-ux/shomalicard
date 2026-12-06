@@ -38,6 +38,7 @@ export interface BusinessDetail {
     headline: string | null;
     about: string | null;
     phone: string | null;
+    phones: string[];
     whatsapp: string | null;
     website: string | null;
     email: string | null;
@@ -117,6 +118,7 @@ export function toBusinessDetail(
           headline: business.card.headline,
           about: business.card.about,
           phone: business.card.phone,
+          phones: business.card.phones,
           whatsapp: business.card.whatsapp,
           website: business.card.website,
           email: business.card.email,

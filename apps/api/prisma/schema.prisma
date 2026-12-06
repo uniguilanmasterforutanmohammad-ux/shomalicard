@@ -342,6 +342,7 @@ model BusinessCard {
   headline    String?
   about       String?
   phone       String?
+  phones      String[] @default([])
   whatsapp    String?
   website     String?
   email       String?
