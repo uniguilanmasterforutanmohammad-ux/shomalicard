@@ -15,6 +15,9 @@ function createService() {
       create: vi.fn(),
       delete: vi.fn(),
     },
+    adminSetting: { findUnique: vi.fn().mockResolvedValue(null) },
+    subscription: { findMany: vi.fn().mockResolvedValue([]) },
+    user: { count: vi.fn().mockResolvedValue(0) },
     $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
   };
   return { service: new PlansService(prisma as never), prisma, tx };
@@ -48,6 +51,22 @@ describe('PlansService', () => {
         }),
       }),
     );
+  });
+
+  it('counts users who fall back to the default plan', async () => {
+    const { service, prisma } = createService();
+    prisma.plan.findMany.mockResolvedValue([
+      { id: 'free', code: 'free', _count: { subscriptions: 0 } },
+      { id: 'eco', code: 'eco', _count: { subscriptions: 1 } },
+    ]);
+    prisma.adminSetting.findUnique.mockResolvedValue({ value: 'free' });
+    prisma.subscription.findMany.mockResolvedValue([{ planId: 'eco', userId: 'u1' }]);
+    prisma.user.count.mockResolvedValue(5);
+
+    const plans = await service.list();
+
+    expect(plans.find((plan) => plan.id === 'free')?.subscriberCount).toBe(4);
+    expect(plans.find((plan) => plan.id === 'eco')?.subscriberCount).toBe(1);
   });
 
   it('replaces entitlements on update', async () => {

@@ -578,7 +578,7 @@ export default function AdminPlansPage() {
                         })()}
                       </span>
                       <span className="rounded-full bg-secondary px-2 py-1">
-                        {plan._count.subscriptions} اشتراک
+                        {faNumber(plan.subscriberCount)} کاربر
                       </span>
                     </div>
                     <div className="flex gap-2">

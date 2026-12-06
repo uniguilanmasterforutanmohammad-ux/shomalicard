@@ -15,11 +15,48 @@ const planInclude = {
 export class PlansService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list() {
-    return this.prisma.plan.findMany({
-      orderBy: [{ interval: 'asc' }, { priceToman: 'asc' }],
-      include: planInclude,
-    });
+  async list() {
+    const now = new Date();
+    const [plans, defaultSetting, activeSubscriptions, totalUsers] = await Promise.all([
+      this.prisma.plan.findMany({
+        orderBy: [{ interval: 'asc' }, { priceToman: 'asc' }],
+        include: planInclude,
+      }),
+      this.prisma.adminSetting.findUnique({
+        where: { key: 'defaultPlanId' },
+        select: { value: true },
+      }),
+      this.prisma.subscription.findMany({
+        where: {
+          status: { in: ['ACTIVE', 'TRIALING', 'CANCELED'] },
+          currentPeriodEnd: { gt: now },
+        },
+        select: { planId: true, userId: true },
+      }),
+      this.prisma.user.count(),
+    ]);
+
+    const defaultPlanId = typeof defaultSetting?.value === 'string' ? defaultSetting.value : null;
+    const usersByPlan = new Map<string, Set<string>>();
+    for (const subscription of activeSubscriptions) {
+      const users = usersByPlan.get(subscription.planId) ?? new Set<string>();
+      users.add(subscription.userId);
+      usersByPlan.set(subscription.planId, users);
+    }
+    // Users without an active paid subscription fall back to the default plan.
+    const paidUsers = new Set(
+      activeSubscriptions
+        .filter((subscription) => subscription.planId !== defaultPlanId)
+        .map((subscription) => subscription.userId),
+    );
+
+    return plans.map((plan) => ({
+      ...plan,
+      subscriberCount:
+        plan.id === defaultPlanId
+          ? Math.max(0, totalUsers - paidUsers.size)
+          : (usersByPlan.get(plan.id)?.size ?? 0),
+    }));
   }
 
   async create(dto: CreatePlanDto) {
