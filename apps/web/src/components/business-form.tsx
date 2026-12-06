@@ -69,10 +69,14 @@ const NEW_DRAFT_KEY = 'shomalicard:business-new-draft:v1';
 function readNewDraft(): FormState | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(NEW_DRAFT_KEY);
+    const raw =
+      window.localStorage.getItem(NEW_DRAFT_KEY) ?? window.sessionStorage.getItem(NEW_DRAFT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<FormState>;
     if (!parsed || typeof parsed.name !== 'string') return null;
+    // Move any draft saved by older builds from sessionStorage to localStorage.
+    window.localStorage.setItem(NEW_DRAFT_KEY, raw);
+    window.sessionStorage.removeItem(NEW_DRAFT_KEY);
     return {
       ...toFormState(null),
       ...parsed,
@@ -85,7 +89,7 @@ function readNewDraft(): FormState | null {
 
 function writeNewDraft(form: FormState) {
   try {
-    window.sessionStorage.setItem(NEW_DRAFT_KEY, JSON.stringify(form));
+    window.localStorage.setItem(NEW_DRAFT_KEY, JSON.stringify(form));
   } catch {
     // ignore storage errors (private mode, quota)
   }
@@ -93,6 +97,7 @@ function writeNewDraft(form: FormState) {
 
 function clearNewDraft() {
   try {
+    window.localStorage.removeItem(NEW_DRAFT_KEY);
     window.sessionStorage.removeItem(NEW_DRAFT_KEY);
   } catch {
     // ignore
