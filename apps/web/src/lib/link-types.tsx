@@ -43,7 +43,11 @@ export function linkHref(type: string | null | undefined, url: string): string {
   if (!value) return '#';
   if (type === 'email' && !/^mailto:/i.test(value)) return `mailto:${value}`;
   if (type === 'phone' && !/^tel:/i.test(value)) return `tel:${value.replace(/\s/g, '')}`;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
+  if (value.startsWith('//') || value.startsWith('/')) return '#';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+    const scheme = value.slice(0, value.indexOf(':') + 1).toLowerCase();
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(scheme) ? value : '#';
+  }
   return `https://${value}`;
 }
 

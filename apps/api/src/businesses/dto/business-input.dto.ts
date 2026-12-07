@@ -9,6 +9,7 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { IsHttpUrl, IsSafeLinkUrl } from '../../common/validation/safe-link-url';
 import { LINK_TYPES } from '../link-types';
 
 export class LinkInputDto {
@@ -30,6 +31,7 @@ export class LinkInputDto {
   @ApiProperty({ example: 'https://instagram.com/example' })
   @IsString()
   @MaxLength(500)
+  @IsSafeLinkUrl({ message: 'لینک باید نشانی http/https معتبر باشد.' })
   url!: string;
 }
 
@@ -73,6 +75,7 @@ export class BusinessCardInputDto {
   @IsOptional()
   @IsString()
   @MaxLength(300)
+  @IsHttpUrl({ message: 'وب‌سایت باید نشانی http/https معتبر باشد.' })
   website?: string | null;
 
   @ApiPropertyOptional({ example: 'hello@example.com' })
