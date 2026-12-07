@@ -124,6 +124,11 @@ const VERIFICATION_STEP_STATUS_LABELS = {
   SKIPPED: 'ردشده',
 } as const;
 
+const ASSET_INQUIRY_KIND_LABELS = {
+  PHONE: 'استعلام شماره موبایل',
+  BANK_CARD: 'استعلام کارت بانکی',
+} as const;
+
 export default function AdminUserDetailPage() {
   const params = useParams();
   const id = typeof params.id === 'string' ? params.id : '';
@@ -651,6 +656,60 @@ export default function AdminUserDetailPage() {
                   </div>
                 ) : null}
               </div>
+            )}
+          </Section>
+
+          <Section
+            icon={<ShieldCheck className="size-4" aria-hidden />}
+            title="استعلام شماره و کارت"
+          >
+            {data.assetInquiries.length === 0 ? (
+              <EmptyState icon={ShieldCheck} title="استعلام مستقل ثبت نشده است." />
+            ) : (
+              <ul className="divide-y divide-border">
+                {data.assetInquiries.map((inquiry) => (
+                  <li key={inquiry.id} className="space-y-2 py-3 text-xs first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex flex-wrap items-center gap-2 font-semibold">
+                        {ASSET_INQUIRY_KIND_LABELS[inquiry.kind]}
+                        <span className="font-normal text-muted-foreground" dir="ltr">
+                          {inquiry.phone ?? inquiry.cardNumber ?? ''}
+                        </span>
+                        <Badge
+                          className={`rounded-full px-2 py-0.5 ${
+                            inquiry.status === 'COMPLETED'
+                              ? 'bg-success/10 text-success'
+                              : inquiry.status === 'FAILED'
+                                ? 'bg-destructive/10 text-destructive'
+                                : 'bg-secondary'
+                          }`}
+                        >
+                          {VERIFICATION_STATUS_LABELS[inquiry.status]}
+                        </Badge>
+                      </span>
+                      <span className="font-semibold">{formatToman(inquiry.priceToman)}</span>
+                    </div>
+                    <p className="text-muted-foreground">
+                      {new Date(inquiry.createdAt).toLocaleDateString('fa-IR')}
+                      {inquiry.payment
+                        ? ` · پرداخت: ${PAYMENT_STATUS_LABELS[inquiry.payment.status]}`
+                        : ''}
+                      {inquiry.error ? ` · ${inquiry.error}` : ''}
+                    </p>
+                    {inquiry.result ? (
+                      <details className="rounded-control bg-secondary/40 p-2">
+                        <summary className="cursor-pointer font-semibold">پاسخ سامانه</summary>
+                        <pre
+                          dir="ltr"
+                          className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-5"
+                        >
+                          {formatJson(inquiry.result)}
+                        </pre>
+                      </details>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             )}
           </Section>
 

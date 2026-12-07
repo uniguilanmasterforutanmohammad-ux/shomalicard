@@ -932,8 +932,10 @@ export const api = {
   adminVerificationConfigs() {
     return request<AdminVerificationConfig[]>('/admin/inquiries/configs');
   },
-  adminInquiryResults() {
-    return request<AdminInquiryResult[]>('/admin/inquiries/results');
+  adminInquiryResults(search?: string) {
+    const term = search?.trim();
+    const suffix = term ? `?search=${encodeURIComponent(term)}` : '';
+    return request<AdminInquiryResult[]>(`/admin/inquiries/results${suffix}`);
   },
   adminUpdateVerificationConfig(
     type: VerificationType,

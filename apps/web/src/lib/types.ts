@@ -753,6 +753,7 @@ export interface AdminUserDetail {
       notifications: number;
       usageRecords: number;
       refreshSessions: number;
+      assetInquiries: number;
     };
   };
   stats: {
@@ -773,6 +774,7 @@ export interface AdminUserDetail {
     sessions: number;
     verificationRequests: number;
     inquiryResults: number;
+    assetInquiries: number;
     walletBalanceToman: number;
     phones: number;
     bankCards: number;
@@ -892,6 +894,25 @@ export interface AdminUserDetail {
     error: string | null;
     createdAt: string;
     inquiryService: { title: string };
+  }[];
+  assetInquiries: {
+    id: string;
+    kind: 'PHONE' | 'BANK_CARD';
+    status: 'AWAITING_PAYMENT' | 'PAID' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+    phone: string | null;
+    cardNumber: string | null;
+    priceToman: number;
+    input: Record<string, unknown> | null;
+    result: unknown;
+    error: string | null;
+    createdAt: string;
+    updatedAt: string;
+    payment: {
+      id: string;
+      status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELED';
+      amountToman: number;
+      paidAt: string | null;
+    } | null;
   }[];
   wallet: {
     balanceToman: number;

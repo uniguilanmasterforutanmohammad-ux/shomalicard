@@ -63,6 +63,19 @@ pipe, Helmet, CORS allow-list, request IDs, Swagger.
 Indexes cover directory queries (`status`, `cityId`, `categoryId`), ownership,
 OTP lookup, and session expiry.
 
+## Financial and inquiry retention
+
+- `Payment`, `Invoice`, `Wallet`, `WalletTransaction`, `Subscription`,
+  `AssetInquiry`, `VerificationRequest`, `InquiryResult`, `UserPhone` and
+  `UserBankCard` reference `User` with `ON DELETE RESTRICT`. A hard delete of an
+  account with history fails instead of cascading the records away; deactivate
+  the account (`isActive = false`) instead.
+- Admin lookup: `GET /admin/users?search=<phone|email>` resolves the account,
+  and `GET /admin/users/:id` returns every payment, invoice, wallet transaction,
+  subscription, asset inquiry, verification request and inquiry result.
+- `GET /admin/inquiries/results?search=<phone|email>` filters the inquiry log
+  server-side; invoices are searchable by buyer phone/email as well.
+
 ## OTP authentication flow
 
 1. Client posts an identifier (phone or email) to `auth/otp/request`.

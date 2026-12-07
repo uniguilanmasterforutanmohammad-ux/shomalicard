@@ -33,6 +33,7 @@ function createService() {
     notification: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
     verificationRequest: { findMany: vi.fn().mockResolvedValue([]) },
     inquiryResult: { findMany: vi.fn().mockResolvedValue([]) },
+    assetInquiry: { findMany: vi.fn().mockResolvedValue([]) },
     wallet: { findUnique: vi.fn().mockResolvedValue(null) },
     walletTransaction: { findMany: vi.fn().mockResolvedValue([]) },
     userPhone: { findMany: vi.fn().mockResolvedValue([]) },
@@ -116,6 +117,7 @@ describe('UsersService', () => {
         notifications: 0,
         usageRecords: 0,
         refreshSessions: 0,
+        assetInquiries: 0,
       },
     });
 

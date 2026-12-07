@@ -800,8 +800,22 @@ export class VerificationService {
     return this.adminGetConfigs();
   }
 
-  async adminListResults() {
+  async adminListResults(search?: string) {
+    const term = search?.trim();
+    const where: Prisma.InquiryResultWhereInput = term
+      ? {
+          user: {
+            OR: [
+              { phone: { contains: term } },
+              { email: { contains: term, mode: 'insensitive' } },
+              { displayName: { contains: term, mode: 'insensitive' } },
+            ],
+          },
+        }
+      : {};
+
     const rows = await this.prisma.inquiryResult.findMany({
+      where,
       orderBy: { createdAt: 'desc' },
       take: 300,
       include: {

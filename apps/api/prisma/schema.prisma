@@ -617,7 +617,7 @@ model Subscription {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
   plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
 
   @@index([userId, status])
@@ -840,7 +840,7 @@ model VerificationRequest {
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
 
-  user    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
   payments Payment[]
   steps   VerificationRequestStep[]
 
@@ -885,7 +885,7 @@ model InquiryResult {
   error          String?
   createdAt      DateTime        @default(now())
 
-  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
   inquiryService InquiryService          @relation(fields: [inquiryServiceId], references: [id], onDelete: Restrict)
   requestStep    VerificationRequestStep? @relation(fields: [requestStepId], references: [id], onDelete: SetNull)
 
@@ -902,7 +902,7 @@ model UserPhone {
   verifiedAt DateTime @default(now())
   createdAt  DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([userId, phone])
   @@index([userId])
@@ -919,7 +919,7 @@ model UserBankCard {
   verifiedAt DateTime @default(now())
   createdAt  DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([userId, cardNumber])
   @@index([userId])
@@ -941,7 +941,7 @@ model AssetInquiry {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   payment Payment?
 
   @@index([userId, createdAt])

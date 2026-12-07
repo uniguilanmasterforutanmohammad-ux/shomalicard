@@ -1,32 +1,40 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollText } from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { ScrollText, Search } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { faNumber } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { AdminInquiryResult } from '@/lib/types';
 
 export default function AdminInquiryLogsPage() {
   const [results, setResults] = useState<AdminInquiryResult[] | null>(null);
+  const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setResults(await api.adminInquiryResults());
+      setResults(await api.adminInquiryResults(search));
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'دریافت لاگ استعلام‌ها ناموفق بود.');
     }
-  }, []);
+  }, [search]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  function applySearch(event: FormEvent) {
+    event.preventDefault();
+    void load();
+  }
 
   return (
     <div className="space-y-6">
@@ -45,6 +53,20 @@ export default function AdminInquiryLogsPage() {
           {error}
         </Alert>
       ) : null}
+
+      <form onSubmit={applySearch} className="flex flex-wrap items-center gap-2">
+        <Input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="جست‌وجو با شماره موبایل یا ایمیل کاربر"
+          className="max-w-sm"
+          dir="ltr"
+        />
+        <Button type="submit" variant="outline">
+          <Search className="size-4" aria-hidden />
+          جست‌وجو
+        </Button>
+      </form>
 
       <Card className="space-y-4 p-5">
         {!results ? (

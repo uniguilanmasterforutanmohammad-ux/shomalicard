@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { VerificationType } from '@prisma/client';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -37,9 +37,11 @@ export class AdminInquiriesController {
   }
 
   @Get('results')
-  @ApiOperation({ summary: 'List every stored inquiry log with its provider response' })
-  listResults() {
-    return this.verifications.adminListResults();
+  @ApiOperation({
+    summary: 'List stored inquiry logs, optionally filtered by the user phone/email',
+  })
+  listResults(@Query('search') search?: string) {
+    return this.verifications.adminListResults(search);
   }
 
   @Put('configs/:type')

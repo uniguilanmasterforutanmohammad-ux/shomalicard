@@ -129,6 +129,7 @@ export class UsersService {
             refreshSessions: true,
             verificationRequests: true,
             inquiryResults: true,
+            assetInquiries: true,
           },
         },
       },
@@ -158,6 +159,7 @@ export class UsersService {
       activeBoosts,
       verificationRequests,
       inquiryResults,
+      assetInquiries,
       wallet,
       walletTransactions,
       phones,
@@ -182,7 +184,6 @@ export class UsersService {
       this.prisma.subscription.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        take: 20,
         select: {
           id: true,
           status: true,
@@ -198,7 +199,6 @@ export class UsersService {
       this.prisma.payment.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        take: 20,
         select: {
           id: true,
           purpose: true,
@@ -214,7 +214,6 @@ export class UsersService {
       this.prisma.invoice.findMany({
         where: { userId },
         orderBy: { issuedAt: 'desc' },
-        take: 20,
         select: {
           id: true,
           number: true,
@@ -303,7 +302,6 @@ export class UsersService {
       this.prisma.verificationRequest.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        take: 20,
         select: {
           id: true,
           type: true,
@@ -329,7 +327,6 @@ export class UsersService {
       this.prisma.inquiryResult.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        take: 50,
         select: {
           id: true,
           provider: true,
@@ -344,6 +341,26 @@ export class UsersService {
           inquiryService: { select: { title: true } },
         },
       }),
+      this.prisma.assetInquiry.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          kind: true,
+          status: true,
+          phone: true,
+          cardNumber: true,
+          priceToman: true,
+          input: true,
+          result: true,
+          error: true,
+          createdAt: true,
+          updatedAt: true,
+          payment: {
+            select: { id: true, status: true, amountToman: true, paidAt: true },
+          },
+        },
+      }),
       this.prisma.wallet.findUnique({
         where: { userId },
         select: { balanceToman: true, updatedAt: true },
@@ -351,7 +368,6 @@ export class UsersService {
       this.prisma.walletTransaction.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        take: 50,
         select: {
           id: true,
           type: true,
@@ -404,6 +420,7 @@ export class UsersService {
         sessions: _count.refreshSessions,
         verificationRequests: _count.verificationRequests,
         inquiryResults: _count.inquiryResults,
+        assetInquiries: _count.assetInquiries,
         walletBalanceToman: wallet?.balanceToman ?? 0,
         phones: phones.length,
         bankCards: bankCards.length,
@@ -424,6 +441,7 @@ export class UsersService {
       notifications,
       verificationRequests,
       inquiryResults,
+      assetInquiries,
       wallet: {
         balanceToman: wallet?.balanceToman ?? 0,
         updatedAt: wallet?.updatedAt ?? null,
