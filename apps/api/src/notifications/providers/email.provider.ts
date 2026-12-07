@@ -96,6 +96,9 @@ export class EmailProvider {
       port,
       secure,
       auth: { user, pass },
+      // Never let message content read local files or fetch remote URLs.
+      disableFileAccess: true,
+      disableUrlAccess: true,
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,
     });
