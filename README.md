@@ -375,6 +375,7 @@ production fails closed with a `5xx` instead of silently skipping delivery.
 | `pnpm db:seed`                       | Seed cities and categories         |
 | `pnpm db:studio`                     | Prisma Studio                      |
 | `pnpm erd`                           | Generate ER diagrams in `docs/erd` |
+| `pnpm erd:ui`                        | Run ChartDB locally on port 8090   |
 | `pnpm infra:up` / `pnpm infra:down`  | Start/stop local datastores        |
 
 ## SEO, AI and crawlers
