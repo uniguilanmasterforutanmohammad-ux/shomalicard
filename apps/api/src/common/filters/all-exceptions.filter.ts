@@ -92,6 +92,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     message = localizeMessage(message, status);
 
+    // Extra exception payload fields are useful while developing but may leak
+    // internal details, so they are omitted in production.
+    const exposeDetails = process.env.NODE_ENV !== 'production';
+
     response.status(status).json({
       statusCode: status,
       code,
@@ -99,7 +103,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path: request.originalUrl,
       requestId: request.headers['x-request-id'] ?? null,
       timestamp: new Date().toISOString(),
-      ...(details ? { details } : {}),
+      ...(exposeDetails && details ? { details } : {}),
     });
   }
 }

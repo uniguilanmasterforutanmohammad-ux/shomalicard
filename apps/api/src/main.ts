@@ -19,15 +19,25 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
   const isProduction = config.get<string>('NODE_ENV') === 'production';
   const swaggerEnabled =
-    config.get<string>('SWAGGER_ENABLED') === 'true' || (!isProduction && config.get<string>('SWAGGER_ENABLED') !== 'false');
+    config.get<string>('SWAGGER_ENABLED') === 'true' ||
+    (!isProduction && config.get<string>('SWAGGER_ENABLED') !== 'false');
 
   app.set('trust proxy', 1);
   app.use(
     helmet({
-      // The API only serves JSON in production, so the default strict CSP is
-      // safe there. In development Swagger UI is mounted, which needs inline
-      // scripts, so CSP is relaxed only when the docs are enabled.
-      contentSecurityPolicy: swaggerEnabled ? false : undefined,
+      // Keep CSP enabled in every environment. Swagger UI needs inline
+      // scripts/styles, so only those two directives are relaxed when docs are
+      // mounted; the JSON API keeps helmet's default strict policy.
+      contentSecurityPolicy: swaggerEnabled
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: ["'self'", "'unsafe-inline'"],
+              styleSrc: ["'self'", "'unsafe-inline'"],
+              imgSrc: ["'self'", 'data:'],
+            },
+          }
+        : undefined,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
@@ -82,9 +92,7 @@ async function bootstrap(): Promise<void> {
 
   const port = config.getOrThrow<number>('PORT');
   await app.listen(port, '0.0.0.0');
-  logger.log(
-    `API listening on http://localhost:${port}${swaggerEnabled ? ' (docs: /docs)' : ''}`,
-  );
+  logger.log(`API listening on http://localhost:${port}${swaggerEnabled ? ' (docs: /docs)' : ''}`);
 }
 
 void bootstrap();
