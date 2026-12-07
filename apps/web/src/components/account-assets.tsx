@@ -513,7 +513,7 @@ export function BankCardAssets({
         <div>
           <p className="flex items-center gap-1.5 text-sm font-semibold">
             <CreditCard className="size-4 text-brand" aria-hidden />
-            کارت به کارت
+            افزودن شماره کارت بانکی
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             کارت باید با استعلام زحل تأیید و با نام هویتی شما مطابق باشد.
@@ -544,7 +544,7 @@ export function BankCardAssets({
                 className="mt-1 size-4 accent-brand"
               />
               <span className="min-w-0">
-                <span className="block font-semibold">بدون کارت به کارت</span>
+                <span className="block font-semibold">بدون شماره کارت بانکی</span>
                 <span className="block text-xs text-muted-foreground">
                   هیچ کارتی در این کسب‌وکار نمایش داده نشود
                 </span>

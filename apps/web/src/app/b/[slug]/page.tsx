@@ -279,7 +279,11 @@ function BioLinkSection({ business }: { business: BusinessDetail }) {
   const bioLink = business.bioLink;
   if (!bioLink) return null;
   const card = business.card;
-  const showBankCard = Boolean(card?.bankCardInBioLink && card.bankCardNumber);
+  // If the owner asked for the card on both surfaces, the business page shows
+  // it once in the business-card section and not again inside the biolink.
+  const showBankCard = Boolean(
+    card?.bankCardInBioLink && !card.bankCardInCard && card.bankCardNumber,
+  );
 
   return (
     <Card className="space-y-3 p-5">
