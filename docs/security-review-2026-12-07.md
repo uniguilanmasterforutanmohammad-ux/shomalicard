@@ -27,6 +27,36 @@ Swagger خاموش، حالت پرداخت fake غیرفعال، و پورت‌�
 
 > این گزارش هیچ تغییری روی سرور اعمال نکرده و استقرار انجام نشده است.
 
+## وضعیت اصلاحات (۲۰۲۶-۱۲-۰۷)
+
+- SEC-001 — اصلاح شد: ارتقاء `nodemailer` به `^10.6.4` و فعال‌سازی
+  `disableFileAccess`/`disableUrlAccess` در ترانسپورت ایمیل.
+- SEC-002 و SEC-003 — اصلاح شد: هدر `X-Frame-Options: DENY` و CSP پایه
+  (`frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`)
+  در `apps/web/next.config.ts`.
+- SEC-004 — اصلاح شد: اعتبارسنجی سرور-side scheme لینک‌ها
+  (`apps/api/src/common/validation/safe-link-url.ts`) و allowlist در
+  `linkHref` سمت وب، همراه با تست واحد.
+- SEC-005 — اصلاح شد: `AdminShell` کاربر غیر ADMIN را به `/dashboard` و
+  کاربر بدون نشست را به `/auth` هدایت می‌کند.
+- SEC-006 و SEC-007 — اصلاح شد: در production نبود `COOKIE_SECURE=true` یا
+  `OTP_PEPPER` باعث خطای startup می‌شود.
+- SEC-008 — اصلاح شد: دسترسی anonymous در MinIO به پیشوند `businesses/`
+  محدود شد (پس از استقرار بعدی اعمال می‌شود).
+- SEC-009 — اصلاح شد: CSP حتی با فعال بودن Swagger خاموش نمی‌شود و فقط
+  `script-src`/`style-src` برای Swagger UI باز می‌شود.
+- SEC-013 — اصلاح شد: فیلد `details` پاسخ خطا در production حذف می‌شود.
+- SEC-010 — تغییر نکرد: دسترسی به رجیستری برای تأیید یک تگ معتبر MinIO
+  مسدود بود؛ پین کردن تگ بدون تأیید می‌تواند استقرار را بشکند.
+- SEC-011 — تغییر نکرد: تغییر bind پورت ۸۰۸۰ یا فایروال به تصمیم
+  زیرساختی/CDN نیاز دارد و ممکن است دسترسی آروان‌کلود را قطع کند.
+- SEC-012 — تغییر نکرد: نیازمند سیاست نگهداشت داده است؛ حذف خودکار لاگ
+  ممیزی ممکن است با نیاز نگهداشت شواهد مالی/استعلام در تضاد باشد.
+
+اعتبارسنجی: `typecheck` هر دو اپ، `lint` و ۱۴۷ تست API پاس شدند. بیلد وب
+در این محیط sandbox به‌دلیل خطای Turbopack در bind پورت (`Operation not
+permitted`) اجرا نشد؛ این محدودیت محیط است و به تغییرات کد مربوط نیست.
+
 ---
 
 ## High
