@@ -43,6 +43,10 @@ export function linkHref(type: string | null | undefined, url: string): string {
   if (!value) return '#';
   if (type === 'email' && !/^mailto:/i.test(value)) return `mailto:${value}`;
   if (type === 'phone' && !/^tel:/i.test(value)) return `tel:${value.replace(/\s/g, '')}`;
+  if (type === 'whatsapp' && !/^[a-z][a-z0-9+.-]*:/i.test(value) && !/[a-z]/i.test(value)) {
+    const digits = value.replace(/\D/g, '');
+    if (digits.length >= 8) return `https://wa.me/${digits}`;
+  }
   if (value.startsWith('//') || value.startsWith('/')) return '#';
   if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
     const scheme = value.slice(0, value.indexOf(':') + 1).toLowerCase();

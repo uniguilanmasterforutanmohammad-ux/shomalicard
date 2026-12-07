@@ -29,15 +29,26 @@ export function SocialLinkPicker({
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   function pick(type: string) {
+    const meta = linkTypeMeta(type);
+    if (!meta) return;
+
+    // Phone links are one-per-number: every click adds another number so the
+    // owner can expose all of their verified contact numbers.
+    if (type === 'phone') {
+      const used = new Set(
+        links.filter((link) => link.type === 'phone' && link.url).map((link) => link.url),
+      );
+      const nextPhone = phoneOptions.find((phone) => !used.has(phone)) ?? '';
+      onAdd({ type: 'phone', label: meta.label, url: nextPhone });
+      return;
+    }
+
     const index = links.findIndex((link) => link.type === type);
     if (index >= 0) {
       inputs.current[type]?.focus();
       return;
     }
-    const meta = linkTypeMeta(type);
-    if (!meta) return;
-    const url = meta.id === 'phone' ? (phoneOptions[0] ?? '') : '';
-    onAdd({ type: meta.id, label: meta.label, url });
+    onAdd({ type: meta.id, label: meta.label, url: '' });
   }
 
   return (
@@ -117,11 +128,20 @@ export function SocialLinkPicker({
                     className={inputClass}
                   >
                     <option value="">انتخاب شماره تأییدشده</option>
-                    {phoneOptions.map((phone) => (
-                      <option key={phone} value={phone}>
-                        {phone}
-                      </option>
-                    ))}
+                    {phoneOptions
+                      .filter(
+                        (phone) =>
+                          phone === link.url ||
+                          !links.some(
+                            (other, otherIndex) =>
+                              otherIndex !== index && other.type === 'phone' && other.url === phone,
+                          ),
+                      )
+                      .map((phone) => (
+                        <option key={phone} value={phone}>
+                          {phone}
+                        </option>
+                      ))}
                   </select>
                 ) : (
                   <input

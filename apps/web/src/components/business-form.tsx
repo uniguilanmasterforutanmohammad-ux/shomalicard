@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { linkTypeMeta } from '@/lib/link-types';
@@ -44,9 +44,17 @@ interface Props {
   onSubmit: (input: BusinessInput) => Promise<void>;
   /** null means every link type is allowed by the current plan. */
   allowedLinkTypes?: string[] | null;
+  /** Extra actions rendered next to the submit button (e.g. publish). */
+  footerActions?: ReactNode;
 }
 
 const emptyLink = (): SocialLink => ({ label: '', url: '' });
+
+type ContactLinkType = 'whatsapp' | 'website' | 'email';
+
+function isContactLinkType(type: string | null | undefined): type is ContactLinkType {
+  return type === 'whatsapp' || type === 'website' || type === 'email';
+}
 
 function toFormState(initial?: BusinessDetail | null): FormState {
   return {
@@ -93,6 +101,11 @@ function readNewDraft(): FormState | null {
           : [],
       links: Array.isArray(parsed.links) ? parsed.links : [],
     };
+    if (!draft.headline.trim()) draft.headline = draft.name;
+    if (!draft.bioTitle.trim()) draft.bioTitle = draft.name;
+    if (!draft.profileHeadline.trim()) draft.profileHeadline = draft.name;
+    if (!draft.bio.trim()) draft.bio = draft.tagline;
+    if (!draft.profileAbout.trim()) draft.profileAbout = draft.description;
     if (isFormEmpty(draft)) return null;
     // Move any draft saved by older builds from sessionStorage to localStorage.
     window.localStorage.setItem(NEW_DRAFT_KEY, raw);
@@ -170,6 +183,7 @@ export function BusinessForm({
   submitLabel,
   onSubmit,
   allowedLinkTypes = null,
+  footerActions,
 }: Props) {
   const router = useRouter();
   const session = useSession();
@@ -192,6 +206,7 @@ export function BusinessForm({
   const [showCardInCard, setShowCardInCard] = useState(
     initial?.card?.bankCardInCard ?? Boolean(initialCard),
   );
+  const [dismissedContactLinks, setDismissedContactLinks] = useState<Set<string>>(() => new Set());
   const [selectedCardId, setSelectedCardId] = useState<string | null>(
     initialCard ? 'current' : null,
   );
@@ -307,7 +322,58 @@ export function BusinessForm({
         current.bioTitle.trim() === '' || current.bioTitle === current.name
           ? value
           : current.bioTitle,
+      profileHeadline:
+        current.profileHeadline.trim() === '' || current.profileHeadline === current.name
+          ? value
+          : current.profileHeadline,
     }));
+  }
+
+  function setTagline(value: string) {
+    setForm((current) => ({
+      ...current,
+      tagline: value,
+      bio: current.bio.trim() === '' || current.bio === current.tagline ? value : current.bio,
+    }));
+  }
+
+  function setDescription(value: string) {
+    setForm((current) => ({
+      ...current,
+      description: value,
+      profileAbout:
+        current.profileAbout.trim() === '' || current.profileAbout === current.description
+          ? value
+          : current.profileAbout,
+    }));
+  }
+
+  function setCardContact(type: ContactLinkType, value: string) {
+    if (value.trim() === '') {
+      setDismissedContactLinks((current) => {
+        const next = new Set(current);
+        next.delete(type);
+        return next;
+      });
+    }
+
+    setForm((current) => {
+      const links = [...current.links];
+      const index = links.findIndex((link) => link.type === type);
+      const previous = current[type];
+
+      if (value.trim() === '') {
+        if (index >= 0 && links[index].url === previous) links.splice(index, 1);
+      } else if (index >= 0) {
+        if (links[index].url === previous || links[index].url.trim() === '') {
+          links[index] = { ...links[index], url: value };
+        }
+      } else if (!dismissedContactLinks.has(type)) {
+        links.push({ type, label: linkTypeMeta(type)?.label ?? type, url: value });
+      }
+
+      return { ...current, [type]: value, links };
+    });
   }
 
   function selectCard(card: UserBankCardRecord | 'current' | null) {
@@ -353,14 +419,49 @@ export function BusinessForm({
   }
 
   function addLink(link: SocialLink = emptyLink()) {
+    if (isContactLinkType(link.type)) {
+      const type = link.type;
+      setDismissedContactLinks((current) => {
+        const next = new Set(current);
+        next.delete(type);
+        return next;
+      });
+    }
     setForm((current) => ({ ...current, links: [...current.links, link] }));
   }
 
   function removeLink(index: number) {
+    const link = form.links[index];
+    if (link && isContactLinkType(link.type)) {
+      const type = link.type;
+      setDismissedContactLinks((current) => new Set(current).add(type));
+    }
     setForm((current) => ({
       ...current,
       links: current.links.filter((_, linkIndex) => linkIndex !== index),
     }));
+  }
+
+  function addPhoneLink(phone: string) {
+    const normalized = phone.trim();
+    if (!normalized) return;
+    setForm((current) => {
+      if (current.links.some((link) => link.type === 'phone' && link.url === normalized)) {
+        return current;
+      }
+      const emptyIndex = current.links.findIndex(
+        (link) => link.type === 'phone' && link.url.trim() === '',
+      );
+      if (emptyIndex >= 0) {
+        const links = [...current.links];
+        links[emptyIndex] = { ...links[emptyIndex], url: normalized };
+        return { ...current, links };
+      }
+      return {
+        ...current,
+        links: [...current.links, { type: 'phone', label: 'تلفن', url: normalized }],
+      };
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -513,7 +614,7 @@ export function BusinessForm({
           <input
             maxLength={160}
             value={form.tagline}
-            onChange={(event) => set('tagline', event.target.value)}
+            onChange={(event) => setTagline(event.target.value)}
             className={inputClass}
             placeholder="قهوه تازه، فضای دنج"
           />
@@ -523,7 +624,7 @@ export function BusinessForm({
             rows={3}
             maxLength={3000}
             value={form.description}
-            onChange={(event) => set('description', event.target.value)}
+            onChange={(event) => setDescription(event.target.value)}
             className={inputClass}
             placeholder="درباره کسب‌وکار شما…"
           />
@@ -575,7 +676,7 @@ export function BusinessForm({
               dir="ltr"
               maxLength={30}
               value={form.whatsapp}
-              onChange={(event) => set('whatsapp', event.target.value)}
+              onChange={(event) => setCardContact('whatsapp', event.target.value)}
               className={inputClass}
               placeholder="09123456789"
             />
@@ -585,7 +686,7 @@ export function BusinessForm({
               dir="ltr"
               maxLength={300}
               value={form.website}
-              onChange={(event) => set('website', event.target.value)}
+              onChange={(event) => setCardContact('website', event.target.value)}
               className={inputClass}
               placeholder="https://example.com"
             />
@@ -596,7 +697,7 @@ export function BusinessForm({
               type="email"
               maxLength={200}
               value={form.email}
-              onChange={(event) => set('email', event.target.value)}
+              onChange={(event) => setCardContact('email', event.target.value)}
               className={inputClass}
               placeholder="hello@example.com"
             />
@@ -617,7 +718,10 @@ export function BusinessForm({
           onSelect={togglePhone}
           onVerified={(verifiedPhone) => {
             refreshAccountAssets();
-            if (verifiedPhone) addPhone(verifiedPhone);
+            if (verifiedPhone) {
+              addPhone(verifiedPhone);
+              addPhoneLink(verifiedPhone);
+            }
           }}
         />
       </section>
@@ -711,7 +815,8 @@ export function BusinessForm({
         </div>
       ) : null}
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {footerActions}
         <button
           type="submit"
           disabled={
