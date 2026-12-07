@@ -48,6 +48,7 @@ import type {
   PaymentPurpose,
   PublicUser,
   ChatConversation,
+  ChatConversationList,
   ChatMessage,
   ChatStatus,
   ReviewSubmission,
@@ -795,6 +796,12 @@ export const api = {
   },
   chatConversation() {
     return request<ChatConversation>('/chat/conversation');
+  },
+  chatConversations() {
+    return request<ChatConversationList>('/chat/conversations');
+  },
+  chatConversationById(id: string) {
+    return request<ChatConversation>(`/chat/conversations/${id}`);
   },
   sendChatMessage(body: string) {
     return request<ChatMessage>('/chat/messages', {

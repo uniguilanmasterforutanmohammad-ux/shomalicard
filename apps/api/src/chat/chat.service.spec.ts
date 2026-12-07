@@ -10,6 +10,9 @@ function createService() {
   const prisma = {
     chatConversation: {
       upsert: vi.fn(),
+      findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      create: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
@@ -51,7 +54,7 @@ describe('ChatService', () => {
 
   it('stores a user message, publishes it and notifies admins when support is offline', async () => {
     const { service, prisma, tx, events, notifications } = createService();
-    prisma.chatConversation.upsert.mockResolvedValue({ id: 'conv-1' });
+    prisma.chatConversation.findFirst.mockResolvedValue({ id: 'conv-1' });
     const message = {
       id: 'msg-1',
       body: 'Hello',
@@ -73,9 +76,6 @@ describe('ChatService', () => {
       data: {
         lastMessageAt: message.createdAt,
         lastMessagePreview: 'Hello',
-        status: 'OPEN',
-        closedAt: null,
-        closedById: null,
       },
     });
     expect(events.publish).toHaveBeenCalledWith(
@@ -88,7 +88,7 @@ describe('ChatService', () => {
 
   it('skips admin notifications while support is online', async () => {
     const { service, prisma, tx, events, notifications } = createService();
-    prisma.chatConversation.upsert.mockResolvedValue({ id: 'conv-1' });
+    prisma.chatConversation.findFirst.mockResolvedValue({ id: 'conv-1' });
     tx.chatMessage.create.mockResolvedValue({
       id: 'msg-1',
       body: 'Hi',
@@ -133,7 +133,7 @@ describe('ChatService', () => {
 
   it('computes unread admin messages for the user', async () => {
     const { service, prisma, events } = createService();
-    prisma.chatConversation.findUnique.mockResolvedValue({
+    prisma.chatConversation.findFirst.mockResolvedValue({
       id: 'conv-1',
       userLastReadAt: new Date('2026-01-01T00:00:00.000Z'),
     });
@@ -154,7 +154,7 @@ describe('ChatService', () => {
 
   it('marks the user conversation as read and broadcasts a read event', async () => {
     const { service, prisma, events } = createService();
-    prisma.chatConversation.findUnique.mockResolvedValue({ id: 'conv-1' });
+    prisma.chatConversation.findFirst.mockResolvedValue({ id: 'conv-1' });
 
     const result = await service.markUserRead('user-1');
 
@@ -203,5 +203,67 @@ describe('ChatService', () => {
     expect(events.publish).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'status', conversationId: 'conv-1' }),
     );
+  });
+
+  it('starts a fresh conversation when the previous one was closed', async () => {
+    const { service, prisma, tx } = createService();
+    prisma.chatConversation.findFirst.mockResolvedValue(null);
+    prisma.chatConversation.create.mockResolvedValue({ id: 'conv-2' });
+    tx.chatMessage.create.mockResolvedValue({
+      id: 'msg-2',
+      conversationId: 'conv-2',
+      body: 'New request',
+      senderRole: 'USER',
+      createdAt: new Date(),
+      sender: null,
+    });
+
+    await service.sendFromUser('user-1', 'New request');
+
+    expect(prisma.chatConversation.create).toHaveBeenCalledWith({
+      data: { userId: 'user-1' },
+      select: { id: true },
+    });
+    expect(tx.chatMessage.create).toHaveBeenCalledWith({
+      data: {
+        conversationId: 'conv-2',
+        senderId: 'user-1',
+        senderRole: 'USER',
+        body: 'New request',
+      },
+      select: expect.any(Object),
+    });
+  });
+
+  it('lists the users conversation history newest first', async () => {
+    const { service, prisma } = createService();
+    prisma.chatConversation.findMany.mockResolvedValue([
+      {
+        id: 'conv-2',
+        status: 'OPEN',
+        createdAt: new Date('2026-02-01T00:00:00Z'),
+        closedAt: null,
+        lastMessageAt: new Date('2026-02-01T00:00:00Z'),
+        lastMessagePreview: 'New',
+        _count: { messages: 1 },
+        messages: [{ id: 'msg-2', body: 'New', senderRole: 'USER', createdAt: new Date() }],
+      },
+      {
+        id: 'conv-1',
+        status: 'CLOSED',
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        closedAt: new Date('2026-01-02T00:00:00Z'),
+        lastMessageAt: new Date('2026-01-02T00:00:00Z'),
+        lastMessagePreview: 'Old',
+        _count: { messages: 4 },
+        messages: [{ id: 'msg-1', body: 'Old', senderRole: 'USER', createdAt: new Date() }],
+      },
+    ]);
+
+    const result = await service.listMine('user-1');
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({ id: 'conv-2', status: 'OPEN', messageCount: 1 });
+    expect(result.items[1]).toMatchObject({ id: 'conv-1', status: 'CLOSED', messageCount: 4 });
   });
 });

@@ -8,4 +8,4 @@
  *
  * Keep this value in sync with the root, API and web `package.json` versions.
  */
-export const APP_VERSION = '0.12.4';
+export const APP_VERSION = '0.13.0';

@@ -24,7 +24,7 @@ function createService() {
     invoice: { findMany: vi.fn().mockResolvedValue([]) },
     ticket: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
     review: { findMany: vi.fn().mockResolvedValue([]) },
-    chatConversation: { findUnique: vi.fn().mockResolvedValue(null) },
+    chatConversation: { findFirst: vi.fn().mockResolvedValue(null) },
     usageRecord: { groupBy: vi.fn().mockResolvedValue([]) },
     refreshSession: {
       findMany: vi.fn().mockResolvedValue([]),

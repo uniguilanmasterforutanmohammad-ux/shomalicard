@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChatEventsService } from './chat-events.service';
@@ -10,6 +10,7 @@ const PREVIEW_LENGTH = 100;
 
 const messageSelect = {
   id: true,
+  conversationId: true,
   body: true,
   senderRole: true,
   createdAt: true,
@@ -30,29 +31,60 @@ export class ChatService {
   ) {}
 
   async getOrCreate(userId: string) {
-    const conversation = await this.prisma.chatConversation.upsert({
-      where: { userId },
-      update: {},
-      create: { userId },
+    const { id } = await this.ensureOpenConversation(userId);
+    const conversation = await this.prisma.chatConversation.findUniqueOrThrow({
+      where: { id },
       include: {
         messages: { orderBy: { createdAt: 'desc' }, take: MESSAGE_LIMIT, select: messageSelect },
       },
     });
+    return this.present(conversation);
+  }
+
+  async listMine(userId: string) {
+    const rows = await this.prisma.chatConversation.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        status: true,
+        createdAt: true,
+        closedAt: true,
+        lastMessageAt: true,
+        lastMessagePreview: true,
+        _count: { select: { messages: true } },
+        messages: { orderBy: { createdAt: 'desc' }, take: 1, select: messageSelect },
+      },
+    });
 
     return {
-      id: conversation.id,
-      lastMessageAt: conversation.lastMessageAt,
-      lastMessagePreview: conversation.lastMessagePreview,
-      userLastReadAt: conversation.userLastReadAt,
-      adminLastReadAt: conversation.adminLastReadAt,
-      status: conversation.status,
-      closedAt: conversation.closedAt,
-      messages: [...conversation.messages].reverse(),
+      items: rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        createdAt: row.createdAt,
+        closedAt: row.closedAt,
+        lastMessageAt: row.lastMessageAt,
+        lastMessagePreview: row.lastMessagePreview,
+        messageCount: row._count.messages,
+        lastMessage: row.messages[0] ?? null,
+      })),
     };
   }
 
+  async getMine(userId: string, id: string) {
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { id, userId },
+      include: {
+        messages: { orderBy: { createdAt: 'desc' }, take: MESSAGE_LIMIT, select: messageSelect },
+      },
+    });
+    if (!conversation) throw this.notFound();
+    return this.present(conversation);
+  }
+
   async sendFromUser(userId: string, body: string) {
-    const conversation = await this.ensureConversation(userId);
+    const conversation = await this.ensureOpenConversation(userId);
     const text = body.trim();
     const message = await this.prisma.$transaction(async (tx) => {
       const created = await tx.chatMessage.create({
@@ -64,9 +96,6 @@ export class ChatService {
         data: {
           lastMessageAt: created.createdAt,
           lastMessagePreview: preview(text),
-          status: 'OPEN',
-          closedAt: null,
-          closedById: null,
         },
       });
       return created;
@@ -93,8 +122,9 @@ export class ChatService {
   }
 
   async getStatus(userId: string) {
-    const conversation = await this.prisma.chatConversation.findUnique({
-      where: { userId },
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { userId, status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
       select: { id: true, userLastReadAt: true },
     });
     if (!conversation) {
@@ -112,8 +142,9 @@ export class ChatService {
   }
 
   async markUserRead(userId: string) {
-    const conversation = await this.prisma.chatConversation.findUnique({
-      where: { userId },
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { userId, status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
     if (!conversation) return { readAt: null };
@@ -134,8 +165,9 @@ export class ChatService {
   }
 
   async setUserTyping(userId: string): Promise<void> {
-    const conversation = await this.prisma.chatConversation.findUnique({
-      where: { userId },
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { userId, status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
     if (!conversation) return;
@@ -189,6 +221,7 @@ export class ChatService {
       lastMessage: conversation.messages[0] ?? null,
       lastMessagePreview: conversation.lastMessagePreview,
       lastMessageAt: conversation.lastMessageAt,
+      createdAt: conversation.createdAt,
       unreadCount: unreadMap.get(conversation.id) ?? 0,
       online: this.events.isUserOnline(conversation.userId),
       status: conversation.status,
@@ -218,6 +251,7 @@ export class ChatService {
     return {
       id: conversation.id,
       user: conversation.user,
+      createdAt: conversation.createdAt,
       lastMessageAt: conversation.lastMessageAt,
       userLastReadAt: conversation.userLastReadAt,
       adminLastReadAt: conversation.adminLastReadAt,
@@ -370,13 +404,56 @@ export class ChatService {
     });
   }
 
-  private async ensureConversation(userId: string) {
-    return this.prisma.chatConversation.upsert({
-      where: { userId },
-      update: {},
-      create: { userId },
+  private async ensureOpenConversation(userId: string) {
+    const existing = await this.prisma.chatConversation.findFirst({
+      where: { userId, status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
+    if (existing) return existing;
+
+    try {
+      return await this.prisma.chatConversation.create({
+        data: { userId },
+        select: { id: true },
+      });
+    } catch (error) {
+      // The partial unique index allows only one OPEN conversation per user.
+      // A concurrent request may have created it first; reuse that one.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const created = await this.prisma.chatConversation.findFirst({
+          where: { userId, status: 'OPEN' },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        });
+        if (created) return created;
+      }
+      throw error;
+    }
+  }
+
+  private present(conversation: {
+    id: string;
+    createdAt: Date;
+    lastMessageAt: Date;
+    lastMessagePreview: string | null;
+    userLastReadAt: Date | null;
+    adminLastReadAt: Date | null;
+    status: 'OPEN' | 'CLOSED';
+    closedAt: Date | null;
+    messages: { createdAt: Date }[];
+  }) {
+    return {
+      id: conversation.id,
+      createdAt: conversation.createdAt,
+      lastMessageAt: conversation.lastMessageAt,
+      lastMessagePreview: conversation.lastMessagePreview,
+      userLastReadAt: conversation.userLastReadAt,
+      adminLastReadAt: conversation.adminLastReadAt,
+      status: conversation.status,
+      closedAt: conversation.closedAt,
+      messages: [...conversation.messages].reverse(),
+    };
   }
 
   private notFound() {

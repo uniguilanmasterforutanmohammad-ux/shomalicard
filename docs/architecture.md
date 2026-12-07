@@ -171,10 +171,13 @@ tabs: live chat and tickets.
 
 ## Live chat
 
-Live chat is intentionally separate from tickets. Each user has one
-`ChatConversation` with persisted `ChatMessage` history. Realtime delivery uses
-Server-Sent Events (`/chat/stream` for users, `/admin/chat/stream` for support)
-with an in-process event bus and connection registry:
+Live chat is intentionally separate from tickets. A user can have many
+`ChatConversation` rows, but at most one `OPEN` at a time (enforced by a partial
+unique index). Closing a conversation archives it; the next visit or message
+opens a fresh one, and `GET /chat/conversations` lists the history behind the
+archive UI. Realtime delivery uses Server-Sent Events (`/chat/stream` for users,
+`/admin/chat/stream` for support) with an in-process event bus and connection
+registry:
 
 - support is "online" while at least one admin holds an admin stream;
 - user presence is tracked per connection and broadcast to admins;

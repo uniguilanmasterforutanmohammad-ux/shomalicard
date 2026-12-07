@@ -439,7 +439,8 @@ export default function AdminChatPage() {
               {detail.status === 'CLOSED' ? (
                 <div className="border-t border-border p-3">
                   <Alert variant="warning" title="این گفتگو بسته شده است">
-                    با ارسال پیام جدید از سوی کاربر، گفتگو دوباره باز می‌شود.
+                    کاربر برای درخواست جدید یک گفتگوی تازه باز می‌کند و این گفتگو در آرشیو او باقی
+                    می‌ماند.
                   </Alert>
                 </div>
               ) : (

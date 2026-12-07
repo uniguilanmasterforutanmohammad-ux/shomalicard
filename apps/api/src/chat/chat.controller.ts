@@ -1,4 +1,13 @@
-import { Body, Controller, Get, HttpCode, Post, Sse, type MessageEvent } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Sse,
+  type MessageEvent,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Observable } from 'rxjs';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -19,6 +28,18 @@ export class ChatController {
   @ApiOperation({ summary: 'Get or create my live chat conversation' })
   conversation(@CurrentUser('id') userId: string) {
     return this.chat.getOrCreate(userId);
+  }
+
+  @Get('conversations')
+  @ApiOperation({ summary: 'List my live chat history' })
+  history(@CurrentUser('id') userId: string) {
+    return this.chat.listMine(userId);
+  }
+
+  @Get('conversations/:id')
+  @ApiOperation({ summary: 'Get one of my live chat conversations' })
+  conversationById(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.chat.getMine(userId, id);
   }
 
   @Post('messages')

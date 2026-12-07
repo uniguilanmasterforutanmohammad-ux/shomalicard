@@ -252,8 +252,9 @@ export class UsersService {
           business: { select: { id: true, name: true, slug: true } },
         },
       }),
-      this.prisma.chatConversation.findUnique({
+      this.prisma.chatConversation.findFirst({
         where: { userId },
+        orderBy: { createdAt: 'desc' },
         select: {
           id: true,
           lastMessageAt: true,

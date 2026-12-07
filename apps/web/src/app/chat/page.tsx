@@ -26,7 +26,7 @@ export default function ChatPage() {
       </header>
 
       <div className="card-surface overflow-hidden">
-        <LiveChatPanel heightClass="h-[60vh] min-h-[420px]" />
+        <LiveChatPanel showArchive heightClass="h-[60vh] min-h-[420px]" />
       </div>
     </div>
   );

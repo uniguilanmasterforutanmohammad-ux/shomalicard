@@ -204,7 +204,7 @@ model User {
   assignedTickets  Ticket[]          @relation("TicketAssignee")
   ticketMessages   TicketMessage[]
   notifications    Notification[]
-  chatConversation ChatConversation?
+  chatConversations ChatConversation[]
   chatMessages     ChatMessage[]
   payments         Payment[]
   invoices         Invoice[]
@@ -717,7 +717,7 @@ model Notification {
 
 model ChatConversation {
   id                 String    @id @default(uuid()) @db.Uuid
-  userId             String    @unique @db.Uuid
+  userId             String    @db.Uuid
   lastMessageAt      DateTime  @default(now())
   lastMessagePreview String?
   userLastReadAt     DateTime?
@@ -732,6 +732,7 @@ model ChatConversation {
   messages ChatMessage[]
 
   @@index([lastMessageAt])
+  @@index([userId, status, createdAt])
 }
 
 model ChatMessage {

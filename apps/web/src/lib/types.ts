@@ -1183,6 +1183,7 @@ export type ChatConversationStatus = 'OPEN' | 'CLOSED';
 
 export interface ChatMessage {
   id: string;
+  conversationId?: string;
   body: string;
   senderRole: ChatSenderRole;
   createdAt: string;
@@ -1191,6 +1192,7 @@ export interface ChatMessage {
 
 export interface ChatConversation {
   id: string;
+  createdAt: string;
   lastMessageAt: string;
   lastMessagePreview: string | null;
   userLastReadAt: string | null;
@@ -1198,6 +1200,21 @@ export interface ChatConversation {
   status: ChatConversationStatus;
   closedAt: string | null;
   messages: ChatMessage[];
+}
+
+export interface ChatConversationSummary {
+  id: string;
+  status: ChatConversationStatus;
+  createdAt: string;
+  closedAt: string | null;
+  lastMessageAt: string;
+  lastMessagePreview: string | null;
+  messageCount: number;
+  lastMessage: ChatMessage | null;
+}
+
+export interface ChatConversationList {
+  items: ChatConversationSummary[];
 }
 
 export interface ChatStatus {
@@ -1211,6 +1228,7 @@ export interface AdminChatSummary {
   lastMessage: ChatMessage | null;
   lastMessagePreview: string | null;
   lastMessageAt: string;
+  createdAt: string;
   unreadCount: number;
   online: boolean;
   status: ChatConversationStatus;
@@ -1234,6 +1252,7 @@ export interface AdminChatConversation {
     createdAt: string;
   };
   lastMessageAt: string;
+  createdAt: string;
   userLastReadAt: string | null;
   adminLastReadAt: string | null;
   online: boolean;
