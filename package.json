@@ -27,6 +27,7 @@
     "backup:cron:install": "bash scripts/install-backup-cron.sh",
     "db:studio": "pnpm --filter @shomalicard/api prisma:studio",
     "db:studio:remote": "bash scripts/db-studio.sh",
+    "erd": "bash scripts/erd.sh",
     "infra:up": "docker compose up -d postgres redis minio minio-init",
     "infra:down": "docker compose down"
   },

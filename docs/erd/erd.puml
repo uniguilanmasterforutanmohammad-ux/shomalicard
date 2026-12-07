@@ -1,0 +1,654 @@
+@startuml
+title shomalicard — full schema
+hide circle
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 70
+skinparam entityBackgroundColor #FFFFFF
+skinparam entityBorderColor #4A5568
+
+entity "AdminSetting" as AdminSetting {
+  * key : String <<PK>>
+  * value : Json
+  * updatedAt : DateTime
+}
+entity "AssetInquiry" as AssetInquiry {
+  * id : String <<PK>>
+  * userId : String
+  * kind : AssetInquiryKind
+  * status : AssetInquiryStatus
+  phone : String?
+  cardNumber : String?
+  * priceToman : Int
+  input : Json?
+  result : Json?
+  error : String?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  payment : Payment?
+}
+entity "AuditLog" as AuditLog {
+  * id : String <<PK>>
+  requestId : String?
+  userId : String?
+  userRole : String?
+  * method : String
+  * path : String
+  * statusCode : Int
+  * durationMs : Int
+  ip : String?
+  userAgent : String?
+  action : String?
+  * createdAt : DateTime
+}
+entity "BioLink" as BioLink {
+  * id : String <<PK>>
+  * businessId : String <<UK>>
+  title : String?
+  bio : String?
+  theme : Json?
+  * links : Json
+  * isActive : Boolean
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  business : Business
+}
+entity "Business" as Business {
+  * id : String <<PK>>
+  * ownerId : String
+  categoryId : String?
+  cityId : String?
+  * slug : String <<UK>>
+  * name : String
+  tagline : String?
+  description : String?
+  * status : BusinessStatus
+  publishedAt : DateTime?
+  reviewNote : String?
+  reviewedAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  owner : User
+  category : Category?
+  city : City?
+  card : BusinessCard?
+  bioLink : BioLink?
+  profile : BusinessProfile?
+  media : Media[]
+  reviews : Review[]
+  boosts : BusinessBoost[]
+  usageRecords : UsageRecord[]
+  likes : BusinessLike[]
+  saves : BusinessSave[]
+}
+entity "BusinessBoost" as BusinessBoost {
+  * id : String <<PK>>
+  * businessId : String
+  * type : BoostType
+  cityId : String?
+  categoryId : String?
+  * days : Int
+  * priceToman : Int
+  * startsAt : DateTime
+  * endsAt : DateTime
+  * createdAt : DateTime
+  business : Business
+  city : City?
+  category : Category?
+}
+entity "BusinessCard" as BusinessCard {
+  * id : String <<PK>>
+  * businessId : String <<UK>>
+  headline : String?
+  about : String?
+  phone : String?
+  * phones : String[]
+  whatsapp : String?
+  website : String?
+  email : String?
+  address : String?
+  bankName : String?
+  bankCardNumber : String?
+  bankCardHolder : String?
+  bankSheba : String?
+  * bankCardInBioLink : Boolean
+  * bankCardInCard : Boolean
+  socialLinks : Json?
+  * isActive : Boolean
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  business : Business
+}
+entity "BusinessLike" as BusinessLike {
+  * id : String <<PK>>
+  * userId : String
+  * businessId : String
+  * createdAt : DateTime
+  user : User
+  business : Business
+}
+entity "BusinessProfile" as BusinessProfile {
+  * id : String <<PK>>
+  * businessId : String <<UK>>
+  headline : String?
+  about : String?
+  * galleryEnabled : Boolean
+  * reviewsEnabled : Boolean
+  * ratingEnabled : Boolean
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  business : Business
+}
+entity "BusinessSave" as BusinessSave {
+  * id : String <<PK>>
+  * userId : String
+  * businessId : String
+  * createdAt : DateTime
+  user : User
+  business : Business
+}
+entity "Category" as Category {
+  * id : String <<PK>>
+  * slug : String <<UK>>
+  * name : String
+  * isActive : Boolean
+  * createdAt : DateTime
+  businesses : Business[]
+  boosts : BusinessBoost[]
+}
+entity "ChatConversation" as ChatConversation {
+  * id : String <<PK>>
+  * userId : String <<UK>>
+  * lastMessageAt : DateTime
+  lastMessagePreview : String?
+  userLastReadAt : DateTime?
+  adminLastReadAt : DateTime?
+  * status : ChatConversationStatus
+  closedAt : DateTime?
+  closedById : String?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  messages : ChatMessage[]
+}
+entity "ChatMessage" as ChatMessage {
+  * id : String <<PK>>
+  * conversationId : String
+  senderId : String?
+  * senderRole : ChatSenderRole
+  * body : String
+  * createdAt : DateTime
+  conversation : ChatConversation
+  sender : User?
+}
+entity "City" as City {
+  * id : String <<PK>>
+  * slug : String <<UK>>
+  * name : String
+  province : String?
+  * isActive : Boolean
+  businesses : Business[]
+  boosts : BusinessBoost[]
+}
+entity "InquiryResult" as InquiryResult {
+  * id : String <<PK>>
+  * userId : String
+  * inquiryServiceId : String
+  requestStepId : String?
+  * provider : InquiryProvider
+  * code : String
+  * input : Json
+  result : Json?
+  * success : Boolean
+  failureKind : VerificationStepFailureKind?
+  * attempt : Int
+  error : String?
+  * createdAt : DateTime
+  user : User
+  inquiryService : InquiryService
+  requestStep : VerificationRequestStep?
+}
+entity "InquiryService" as InquiryService {
+  * id : String <<PK>>
+  * provider : InquiryProvider
+  * code : String
+  * title : String
+  description : String?
+  * fields : Json
+  * priceToman : Int
+  * isActive : Boolean
+  * sortOrder : Int
+  productCode : String?
+  syncedAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  configSteps : VerificationConfigStep[]
+  requestSteps : VerificationRequestStep[]
+  results : InquiryResult[]
+}
+entity "Invoice" as Invoice {
+  * id : String <<PK>>
+  * number : String <<UK>>
+  * userId : String
+  paymentId : String? <<UK>>
+  * status : InvoiceStatus
+  * purpose : PaymentPurpose
+  * title : String
+  description : String?
+  * subtotalToman : Int
+  * discountToman : Int
+  * taxToman : Int
+  * totalToman : Int
+  * buyerName : String
+  buyerPhone : String?
+  buyerEmail : String?
+  * issuedAt : DateTime
+  paidAt : DateTime?
+  voidedAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  payment : Payment?
+  items : InvoiceItem[]
+}
+entity "InvoiceItem" as InvoiceItem {
+  * id : String <<PK>>
+  * invoiceId : String
+  * title : String
+  description : String?
+  * quantity : Int
+  * unitPriceToman : Int
+  * totalToman : Int
+  invoice : Invoice
+}
+entity "Media" as Media {
+  * id : String <<PK>>
+  * businessId : String
+  * kind : MediaKind
+  * objectKey : String <<UK>>
+  * mimeType : String
+  * sizeBytes : Int
+  width : Int?
+  height : Int?
+  * createdAt : DateTime
+  business : Business
+}
+entity "Notification" as Notification {
+  * id : String <<PK>>
+  * userId : String
+  * type : NotificationType
+  * title : String
+  body : String?
+  link : String?
+  readAt : DateTime?
+  * createdAt : DateTime
+  user : User
+}
+entity "OtpCode" as OtpCode {
+  * id : String <<PK>>
+  userId : String?
+  * channel : OtpChannel
+  * identifier : String
+  * codeHash : String
+  * purpose : OtpPurpose
+  * attempts : Int
+  * maxAttempts : Int
+  * expiresAt : DateTime
+  consumedAt : DateTime?
+  * createdAt : DateTime
+  user : User?
+}
+entity "PayPingProduct" as PayPingProduct {
+  * id : String <<PK>>
+  * key : String <<UK>>
+  * kind : String
+  planId : String?
+  interval : PlanInterval?
+  boostType : BoostType?
+  * title : String
+  * amountToman : Int
+  * productCode : String <<UK>>
+  * syncedAt : DateTime
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  plan : Plan?
+}
+entity "Payment" as Payment {
+  * id : String <<PK>>
+  * userId : String
+  * purpose : PaymentPurpose
+  * status : PaymentStatus
+  * amountToman : Int
+  * clientRefId : String <<UK>>
+  paymentCode : String? <<UK>>
+  paymentRefId : BigInt?
+  gatewayUrl : String?
+  returnPath : String?
+  planId : String?
+  interval : PlanInterval?
+  boostBusinessId : String?
+  boostType : BoostType?
+  boostDays : Int?
+  verificationRequestId : String?
+  assetInquiryId : String? <<UK>>
+  failureReason : String?
+  paidAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  plan : Plan?
+  invoice : Invoice?
+  verificationRequest : VerificationRequest?
+  assetInquiry : AssetInquiry?
+  walletTransaction : WalletTransaction?
+}
+entity "Plan" as Plan {
+  * id : String <<PK>>
+  * code : String <<UK>>
+  * name : String
+  description : String?
+  * interval : PlanInterval
+  * priceToman : Int
+  * monthlyPriceToman : Int
+  * quarterlyDiscount : Int
+  * semiAnnualDiscount : Int
+  * yearlyDiscount : Int
+  * payPerUseMarkup : Int
+  * isActive : Boolean
+  * allowedLinkTypes : String[]
+  linkRules : Json?
+  paypingProductCode : String? <<UK>>
+  paypingSyncedAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  features : PlanFeature[]
+  limits : PlanLimit[]
+  subscriptions : Subscription[]
+  payments : Payment[]
+  payPingProducts : PayPingProduct[]
+}
+entity "PlanFeature" as PlanFeature {
+  * id : String <<PK>>
+  * planId : String
+  * feature : FeatureKey
+  * enabled : Boolean
+  plan : Plan
+}
+entity "PlanLimit" as PlanLimit {
+  * id : String <<PK>>
+  * planId : String
+  * feature : FeatureKey
+  limit : Int?
+  plan : Plan
+}
+entity "RefreshSession" as RefreshSession {
+  * id : String <<PK>>
+  * userId : String
+  * tokenHash : String <<UK>>
+  userAgent : String?
+  ip : String?
+  * expiresAt : DateTime
+  revokedAt : DateTime?
+  * createdAt : DateTime
+  user : User
+}
+entity "Review" as Review {
+  * id : String <<PK>>
+  * businessId : String
+  authorId : String?
+  authorName : String?
+  * rating : Int
+  comment : String?
+  * status : ReviewStatus
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  business : Business
+  author : User?
+}
+entity "Subscription" as Subscription {
+  * id : String <<PK>>
+  * userId : String
+  * planId : String
+  * status : SubscriptionStatus
+  * interval : PlanInterval
+  * priceToman : Int
+  * currentPeriodStart : DateTime
+  * currentPeriodEnd : DateTime
+  * cancelAtPeriodEnd : Boolean
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  plan : Plan
+}
+entity "Ticket" as Ticket {
+  * id : String <<PK>>
+  * userId : String
+  * subject : String
+  * category : TicketCategory
+  * priority : TicketPriority
+  * status : TicketStatus
+  assignedToId : String?
+  * lastMessageAt : DateTime
+  closedAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  assignedTo : User?
+  messages : TicketMessage[]
+}
+entity "TicketMessage" as TicketMessage {
+  * id : String <<PK>>
+  * ticketId : String
+  authorId : String?
+  * authorRole : UserRole
+  * body : String
+  * isInternal : Boolean
+  * createdAt : DateTime
+  ticket : Ticket
+  author : User?
+}
+entity "UsageRecord" as UsageRecord {
+  * id : String <<PK>>
+  businessId : String?
+  userId : String?
+  * metric : UsageMetric
+  * quantity : Int
+  * periodStart : DateTime
+  * createdAt : DateTime
+  business : Business?
+  user : User?
+}
+entity "User" as User {
+  * id : String <<PK>>
+  phone : String? <<UK>>
+  email : String? <<UK>>
+  displayName : String?
+  * role : UserRole
+  * isActive : Boolean
+  phoneVerifiedAt : DateTime?
+  emailVerifiedAt : DateTime?
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  businesses : Business[]
+  subscriptions : Subscription[]
+  reviews : Review[]
+  refreshSessions : RefreshSession[]
+  otpCodes : OtpCode[]
+  usageRecords : UsageRecord[]
+  tickets : Ticket[]
+  assignedTickets : Ticket[]
+  ticketMessages : TicketMessage[]
+  notifications : Notification[]
+  chatConversation : ChatConversation?
+  chatMessages : ChatMessage[]
+  payments : Payment[]
+  invoices : Invoice[]
+  verificationRequests : VerificationRequest[]
+  inquiryResults : InquiryResult[]
+  businessLikes : BusinessLike[]
+  businessSaves : BusinessSave[]
+  phones : UserPhone[]
+  bankCards : UserBankCard[]
+  assetInquiries : AssetInquiry[]
+  wallet : Wallet?
+  walletTransactions : WalletTransaction[]
+}
+entity "UserBankCard" as UserBankCard {
+  * id : String <<PK>>
+  * userId : String
+  * cardNumber : String
+  bankName : String?
+  holderName : String?
+  sheba : String?
+  * verifiedAt : DateTime
+  * createdAt : DateTime
+  user : User
+}
+entity "UserPhone" as UserPhone {
+  * id : String <<PK>>
+  * userId : String
+  * phone : String
+  label : String?
+  * verifiedAt : DateTime
+  * createdAt : DateTime
+  user : User
+}
+entity "VerificationConfig" as VerificationConfig {
+  * id : String <<PK>>
+  * type : VerificationType <<UK>>
+  * title : String
+  description : String?
+  * isActive : Boolean
+  * maxRetries : Int
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  steps : VerificationConfigStep[]
+}
+entity "VerificationConfigStep" as VerificationConfigStep {
+  * id : String <<PK>>
+  * configId : String
+  * inquiryServiceId : String
+  * sortOrder : Int
+  config : VerificationConfig
+  inquiryService : InquiryService
+}
+entity "VerificationRequest" as VerificationRequest {
+  * id : String <<PK>>
+  * userId : String
+  * type : VerificationType
+  * status : VerificationStatus
+  * totalToman : Int
+  * maxRetries : Int
+  * attemptCount : Int
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  payments : Payment[]
+  steps : VerificationRequestStep[]
+}
+entity "VerificationRequestStep" as VerificationRequestStep {
+  * id : String <<PK>>
+  * requestId : String
+  * inquiryServiceId : String
+  * sortOrder : Int
+  * status : VerificationStepStatus
+  failureKind : VerificationStepFailureKind?
+  input : Json?
+  result : Json?
+  error : String?
+  * priceToman : Int
+  startedAt : DateTime?
+  completedAt : DateTime?
+  request : VerificationRequest
+  inquiryService : InquiryService
+  resultRecords : InquiryResult[]
+}
+entity "Wallet" as Wallet {
+  * id : String <<PK>>
+  * userId : String <<UK>>
+  * balanceToman : Int
+  * createdAt : DateTime
+  * updatedAt : DateTime
+  user : User
+  transactions : WalletTransaction[]
+}
+entity "WalletTransaction" as WalletTransaction {
+  * id : String <<PK>>
+  * walletId : String
+  * userId : String
+  * type : WalletTransactionType
+  * amountToman : Int
+  * balanceAfterToman : Int
+  description : String?
+  paymentId : String? <<UK>>
+  referenceType : String?
+  referenceId : String?
+  * createdAt : DateTime
+  wallet : Wallet
+  user : User
+  payment : Payment?
+}
+
+User |o--o{ OtpCode : user
+User ||--o{ RefreshSession : user
+User ||--o{ Business : owner
+Category |o--o{ Business : category
+City |o--o{ Business : city
+User ||--o{ BusinessLike : user
+Business ||--o{ BusinessLike : business
+User ||--o{ BusinessSave : user
+Business ||--o{ BusinessSave : business
+Business ||--|| BusinessCard : business
+Business ||--|| BioLink : business
+Business ||--|| BusinessProfile : business
+Business ||--o{ Media : business
+Business ||--o{ Review : business
+User |o--o{ Review : author
+User ||--o{ Payment : user
+Plan |o--o{ Payment : plan
+VerificationRequest |o--o{ Payment : verificationRequest
+AssetInquiry |o--|| Payment : assetInquiry
+User ||--|| Wallet : user
+Wallet ||--o{ WalletTransaction : wallet
+User ||--o{ WalletTransaction : user
+Payment |o--|| WalletTransaction : payment
+Plan |o--o{ PayPingProduct : plan
+User ||--o{ Invoice : user
+Payment |o--|| Invoice : payment
+Invoice ||--o{ InvoiceItem : invoice
+Plan ||--o{ PlanFeature : plan
+Plan ||--o{ PlanLimit : plan
+User ||--o{ Subscription : user
+Plan ||--o{ Subscription : plan
+Business ||--o{ BusinessBoost : business
+City |o--o{ BusinessBoost : city
+Category |o--o{ BusinessBoost : category
+Business |o--o{ UsageRecord : business
+User |o--o{ UsageRecord : user
+User ||--o{ Ticket : user
+User |o--o{ Ticket : assignedTo
+Ticket ||--o{ TicketMessage : ticket
+User |o--o{ TicketMessage : author
+User ||--o{ Notification : user
+User ||--|| ChatConversation : user
+ChatConversation ||--o{ ChatMessage : conversation
+User |o--o{ ChatMessage : sender
+VerificationConfig ||--o{ VerificationConfigStep : config
+InquiryService ||--o{ VerificationConfigStep : inquiryService
+User ||--o{ VerificationRequest : user
+VerificationRequest ||--o{ VerificationRequestStep : request
+InquiryService ||--o{ VerificationRequestStep : inquiryService
+User ||--o{ InquiryResult : user
+InquiryService ||--o{ InquiryResult : inquiryService
+VerificationRequestStep |o--o{ InquiryResult : requestStep
+User ||--o{ UserPhone : user
+User ||--o{ UserBankCard : user
+User ||--o{ AssetInquiry : user
+
+legend right
+  ||  exactly one
+  |o  zero or one
+  o{  zero or many
+endlegend
+@enduml

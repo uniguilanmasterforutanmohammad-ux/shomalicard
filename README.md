@@ -362,19 +362,20 @@ production fails closed with a `5xx` instead of silently skipping delivery.
 
 ## Commands
 
-| Command                              | Description                       |
-| ------------------------------------ | --------------------------------- |
-| `pnpm dev`                           | Run API and web in parallel       |
-| `pnpm dev:api` / `pnpm dev:web`      | Run one app                       |
-| `pnpm build`                         | Build all apps                    |
-| `pnpm lint` / `pnpm format`          | ESLint / Prettier                 |
-| `pnpm typecheck`                     | TypeScript checks for all apps    |
-| `pnpm test`                          | Vitest unit tests                 |
-| `pnpm db:generate`                   | Regenerate Prisma Client          |
-| `pnpm db:migrate` / `pnpm db:deploy` | Dev migration / production deploy |
-| `pnpm db:seed`                       | Seed cities and categories        |
-| `pnpm db:studio`                     | Prisma Studio                     |
-| `pnpm infra:up` / `pnpm infra:down`  | Start/stop local datastores       |
+| Command                              | Description                        |
+| ------------------------------------ | ---------------------------------- |
+| `pnpm dev`                           | Run API and web in parallel        |
+| `pnpm dev:api` / `pnpm dev:web`      | Run one app                        |
+| `pnpm build`                         | Build all apps                     |
+| `pnpm lint` / `pnpm format`          | ESLint / Prettier                  |
+| `pnpm typecheck`                     | TypeScript checks for all apps     |
+| `pnpm test`                          | Vitest unit tests                  |
+| `pnpm db:generate`                   | Regenerate Prisma Client           |
+| `pnpm db:migrate` / `pnpm db:deploy` | Dev migration / production deploy  |
+| `pnpm db:seed`                       | Seed cities and categories         |
+| `pnpm db:studio`                     | Prisma Studio                      |
+| `pnpm erd`                           | Generate ER diagrams in `docs/erd` |
+| `pnpm infra:up` / `pnpm infra:down`  | Start/stop local datastores        |
 
 ## SEO, AI and crawlers
 
