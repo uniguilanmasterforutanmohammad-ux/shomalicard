@@ -190,7 +190,7 @@ export default async function BusinessCardPage({ params }: PageProps) {
             </div>
           ) : null}
 
-          {card.bankCardNumber ? (
+          {card.bankCardInCard && card.bankCardNumber ? (
             <div className="border-t border-border p-6">
               <h2 className="mb-3 text-sm font-bold">کارت به کارت</h2>
               <CardToCard
