@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -33,6 +33,7 @@ import { SidebarNav } from '@/components/ui/nav-list';
 import { Sidebar, SidebarItem } from '@/components/ui/sidebar';
 import { SidebarDrawer } from '@/components/ui/sidebar-drawer';
 import { isActivePath, type NavGroup } from '@/lib/nav';
+import { useSession } from '@/lib/use-session';
 
 const navGroups: NavGroup[] = [
   {
@@ -84,6 +85,8 @@ function AdminFooter() {
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const session = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const bottomItems: BottomNavItem[] = [
     { value: 'home', label: 'خانه', icon: LayoutDashboard, href: '/admin' },
@@ -105,6 +108,22 @@ export function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (session.status === 'error') {
+      router.replace('/auth');
+    } else if (session.status === 'ready' && session.user.role !== 'ADMIN') {
+      router.replace('/dashboard');
+    }
+  }, [session, router]);
+
+  if (session.status !== 'ready' || session.user.role !== 'ADMIN') {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
+        در حال بررسی دسترسی…
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
